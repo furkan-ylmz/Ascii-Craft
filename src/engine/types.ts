@@ -1,0 +1,90 @@
+export type CharsetId =
+  | 'standard'
+  | 'detailed'
+  | 'minimal'
+  | 'binary'
+  | 'blocks'
+  | 'custom';
+
+export interface CharsetOption {
+  id: CharsetId;
+  label: string;
+  chars: string;
+  description: string;
+}
+
+export type ColorMode = 'truecolor' | 'palette' | 'monochrome' | 'duotone';
+
+export type BayerSize = 4 | 8;
+
+export type PresetId =
+  | 'bioluminescent-jellyfish'
+  | 'lakeside-crt-haze'
+  | 'classic-phosphor-terminal'
+  | 'high-contrast-editorial';
+
+export interface AsciiRecipe {
+  cols: number;
+  charsetId: CharsetId;
+  charset: string;
+  fontFamily: string;
+  fontWeight: '400' | '500' | '600' | '700';
+  invertLuminance: boolean;
+
+  bayerSize: BayerSize;
+  ditherStrength: number;
+
+  sobelEnabled: boolean;
+  sobelThreshold: number;
+
+  colorMode: ColorMode;
+  palette: string[];
+  foregroundColor: string;
+  duotoneShadowColor: string;
+  backgroundColor: string;
+
+  brightness: number;
+  contrast: number;
+  saturation: number;
+
+  bloomIntensity: number;
+  bloomThreshold: number;
+  hazeAlpha: number;
+}
+
+export interface AsciiPreset {
+  id: PresetId;
+  name: string;
+  description: string;
+  badge: string;
+  previewColors: string[];
+  recipe: AsciiRecipe;
+}
+
+export interface FontAtlasData {
+  texture: WebGLTexture;
+  cellWidth: number;
+  cellHeight: number;
+  atlasWidth: number;
+  atlasHeight: number;
+  atlasCols: number;
+  atlasRows: number;
+  rampCount: number;
+  totalGlyphs: number;
+  /** Ratio of character advance width to visual line height (w / h) */
+  charAspect: number;
+  /** Normalized inner padding inside each atlas cell to prevent neighbor bleeding */
+  padXRatio: number;
+  padYRatio: number;
+}
+
+export interface EngineMetrics {
+  fps: number;
+  frameTimeMs: number;
+  cols: number;
+  rows: number;
+  width: number;
+  height: number;
+}
+
+export type MediaSourceKind = 'test-pattern' | 'image' | 'video';
