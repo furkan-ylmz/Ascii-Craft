@@ -23,12 +23,12 @@ A client-side **WebGL2** studio that transforms photos, videos, and live webcam 
 
 - **Multi-Source Input:** Drag-and-drop images (`PNG`, `JPG`, `WebP`), videos (`MP4`, `WebM`, `MOV`), live `getUserMedia` webcam with device selection & horizontal mirror, or the built-in animated WebGL2 test scene.
 - **5-Pass WebGL2 Pipeline:**
-  1. **Grid Sampling & Sobel Edges:** `2×2` sub-cell downsampling, perceptual luminance, and optional `3×3` Sobel edge-angle character mapping (`|`, `-`, `/`, `\`).
+  1. **Grid Sampling & Sobel Edges:** `2×2` sub-cell downsampling, optional cell-space detail sharpening, perceptual luminance, and optional `3×3` Sobel edge-angle character mapping (`|`, `-`, `/`, `\`).
   2. **Ordered Bayer Dithering:** Switchable `4×4` and `8×8` Bayer matrices with adjustable strength.
-  3. **Dynamic Font Atlas:** Runtime monospace glyph texture generation (`FontAtlasGenerator`) supporting standard, detailed, minimal, binary (`01`), Unicode blocks, Braille, and custom character ramps.
-  4. **Color Modes & Grading:** True Color, Palette Quantization (up to 8 colors), Monochrome, and Duotone with brightness, contrast, saturation, and luminance inversion controls.
+  3. **Dynamic Font Atlas:** Runtime glyph texture generation (`FontAtlasGenerator`) with Square (`1:1`), Compact, and Classic cell proportions across photo matrix, dot matrix, standard, detailed, minimal, binary (`01`), Unicode blocks, Braille, and custom character ramps.
+  4. **Color Modes & Grading:** True Color, Palette Quantization (up to 8 colors), Monochrome, and Duotone with per-cell color fill, brightness, contrast, saturation, and luminance inversion controls.
   5. **Optical Post-Processing:** Low-resolution Soft Haze glow and two-scale (narrow + wide) Additive Bloom (`gl.ONE, gl.ONE`).
-- **One-Click Presets:** *Bioluminescent Jellyfish*, *Lakeside CRT Haze*, *Classic Phosphor Terminal*, and *High-Contrast Editorial*.
+- **One-Click Presets:** *Photo Matrix*, *Bioluminescent Jellyfish*, *Lakeside CRT Haze*, *Classic Phosphor Terminal*, and *High-Contrast Editorial*.
 - **Client-Side Export:** Export as **PNG**, **MP4 (H.264)**, or **WebM** at Original, Instagram Reels (`1080×1920`), Instagram Post (`1080×1350`), or Square (`1080×1080`) resolutions via **WebCodecs API** (`mp4-muxer` / `webm-muxer`) with automatic **FFmpeg.wasm** fallback and original audio preservation.
 
 ---
@@ -91,12 +91,12 @@ Fotoğrafları, videoları ve canlı kamera (`webcam`) akışlarını tarayıcı
 
 - **Çoklu Medya Desteği:** Sürükle-bırak fotoğraf (`PNG`, `JPG`, `WebP`), video (`MP4`, `WebM`, `MOV`), cihaz seçimi ve ayna moduna sahip canlı `getUserMedia` kamera desteği veya dahili animasyonlu WebGL2 test sahnesi.
 - **5 Geçişli WebGL2 İşleme Hattı:**
-  1. **Izgara Örnekleme & Sobel Kenarlar:** `2×2` alt-hücre örneklemesi, algısal parlaklık hesabı ve opsiyonel `3×3` Sobel gradyan açısına göre yönlü kenar karakterleri (`|`, `-`, `/`, `\`).
+  1. **Izgara Örnekleme & Sobel Kenarlar:** `2×2` alt-hücre örneklemesi, opsiyonel detay keskinleştirme, algısal parlaklık hesabı ve opsiyonel `3×3` Sobel gradyan açısına göre yönlü kenar karakterleri (`|`, `-`, `/`, `\`).
   2. **Sıralı Bayer Dithering:** Ayarlanabilir şiddetle `4×4` ve `8×8` Bayer eşik matrisleri.
-  3. **Dinamik Font Atlası:** Standart, detaylı, minimal, ikili (`01`), blok gölgelendirme, Braille ve özel karakter dizileri için çalışma zamanında font dokusu üretimi (`FontAtlasGenerator`).
-  4. **Renk Modları & Tonlama:** Orijinal Renk, Palet Kuantizasyonu (8 renge kadar), Tek Renk ve Çift Renk modları; parlaklık, kontrast, doygunluk ve parlaklık ters çevirme ayarları.
+  3. **Dinamik Font Atlası:** Fotoğraf matrisi, nokta matrisi, standart, detaylı, minimal, ikili (`01`), blok gölgelendirme, Braille ve özel karakter dizileri için Kare (`1:1`), Kompakt ve Klasik hücre oranlarıyla çalışma zamanında font dokusu üretimi (`FontAtlasGenerator`).
+  4. **Renk Modları & Tonlama:** Orijinal Renk, Palet Kuantizasyonu (8 renge kadar), Tek Renk ve Çift Renk modları; hücre dolgusu, parlaklık, kontrast, doygunluk ve parlaklık ters çevirme ayarları.
   5. **Optik Post-Processing:** Düşük çözünürlüklü Soft Haze ve dar/geniş yarıçaplı Additive Bloom (`gl.ONE, gl.ONE`).
-- **Hazır Presetler:** *Bioluminescent Jellyfish*, *Lakeside CRT Haze*, *Classic Phosphor Terminal* ve *High-Contrast Editorial*.
+- **Hazır Presetler:** *Photo Matrix*, *Bioluminescent Jellyfish*, *Lakeside CRT Haze*, *Classic Phosphor Terminal* ve *High-Contrast Editorial*.
 - **İstemci Taraflı Dışa Aktarma:** Orijinal Boyut, Instagram Reels (`1080×1920`), Instagram Post (`1080×1350`) ve Kare (`1080×1080`) çözünürlüklerinde **PNG**, **MP4 (H.264)** ve **WebM** çıktısı (**WebCodecs API** + `mp4-muxer` / `webm-muxer`, tarayıcı desteğine göre otomatik **FFmpeg.wasm** fallback ve orijinal ses kanalı koruma).
 
 ---

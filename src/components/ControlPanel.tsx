@@ -18,6 +18,7 @@ import {
 } from '../engine/presets';
 import type {
   AsciiRecipe,
+  CellAspectMode,
   ColorMode,
   MediaAsset,
   WebcamDeviceInfo,
@@ -109,6 +110,12 @@ const COLOR_MODES: { id: ColorMode; label: string }[] = [
 ];
 
 const FONT_WEIGHTS: AsciiRecipe['fontWeight'][] = ['400', '500', '600', '700'];
+
+const CELL_ASPECT_MODES: { id: CellAspectMode; label: string }[] = [
+  { id: 'square', label: 'Kare 1:1' },
+  { id: 'compact', label: 'Kompakt' },
+  { id: 'classic', label: 'Klasik' },
+];
 
 interface ControlPanelProps {
   recipe: AsciiRecipe;
@@ -202,18 +209,42 @@ export function ControlPanel({
           value={recipe.cols}
           valueDisplay={`${recipe.cols} sütun`}
           min={40}
-          max={180}
+          max={260}
           step={2}
-          highlightRange={[65, 90]}
+          highlightRange={[110, 180]}
           onChange={(cols) => onChangeRecipe((prev) => ({ ...prev, cols }))}
           footer={
             <div className="mt-1 flex justify-between text-[10px] text-zinc-500">
               <span>40</span>
-              <span className="text-cyan-400/85">Mobil/IG Önerilen: 65–90</span>
-              <span>180</span>
+              <span className="text-cyan-400/85">Detay Önerilen: 110–180</span>
+              <span>260</span>
             </div>
           }
         />
+
+        <div>
+          <span className="mb-1.5 block text-xs font-medium text-zinc-300">
+            Hücre Oranı
+          </span>
+          <div className="grid grid-cols-3 gap-1">
+            {CELL_ASPECT_MODES.map((mode) => (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() =>
+                  onChangeRecipe((prev) => ({ ...prev, cellAspect: mode.id }))
+                }
+                className={`rounded-lg border py-1.5 text-[11px] font-medium transition ${
+                  recipe.cellAspect === mode.id
+                    ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700'
+                }`}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div>
           <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-zinc-300">
@@ -369,6 +400,18 @@ export function ControlPanel({
           step={0.02}
           onChange={(ditherStrength) =>
             onChangeRecipe((prev) => ({ ...prev, ditherStrength }))
+          }
+        />
+
+        <SliderControl
+          label="Detay Keskinliği"
+          value={recipe.sharpness}
+          valueDisplay={recipe.sharpness.toFixed(2)}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(sharpness) =>
+            onChangeRecipe((prev) => ({ ...prev, sharpness }))
           }
         />
 
@@ -618,6 +661,18 @@ export function ControlPanel({
           step={0.02}
           onChange={(hazeAlpha) =>
             onChangeRecipe((prev) => ({ ...prev, hazeAlpha }))
+          }
+        />
+
+        <SliderControl
+          label="Hücre Dolgusu"
+          value={recipe.cellFill}
+          valueDisplay={`%${Math.round(recipe.cellFill * 100)}`}
+          min={0}
+          max={1}
+          step={0.02}
+          onChange={(cellFill) =>
+            onChangeRecipe((prev) => ({ ...prev, cellFill }))
           }
         />
 
