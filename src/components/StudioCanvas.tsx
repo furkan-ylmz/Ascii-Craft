@@ -35,6 +35,7 @@ interface StudioCanvasProps {
   onToggleFitMode: () => void;
   onSelectMedia: (asset: MediaAsset) => void;
   onMetricsChange?: (metrics: EngineMetrics) => void;
+  onTimeChange?: (timeSec: number) => void;
 }
 
 export function StudioCanvas({
@@ -46,6 +47,7 @@ export function StudioCanvas({
   onToggleFitMode,
   onSelectMedia,
   onMetricsChange,
+  onTimeChange,
 }: StudioCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -56,6 +58,7 @@ export function StudioCanvas({
   const recipeRef = useRef(recipe);
   const mediaRef = useRef(media);
   const fitModeRef = useRef(fitMode);
+  const onTimeChangeRef = useRef(onTimeChange);
   const animTimeRef = useRef(0);
   const lastRafRef = useRef<number | null>(null);
   const lastMetricsPushRef = useRef(0);
@@ -79,6 +82,7 @@ export function StudioCanvas({
   recipeRef.current = recipe;
   mediaRef.current = media;
   fitModeRef.current = fitMode;
+  onTimeChangeRef.current = onTimeChange;
 
   // Initialize WebGL2 engine + ResizeObserver + test-pattern loop
   useEffect(() => {
@@ -133,6 +137,7 @@ export function StudioCanvas({
         lastRafRef.current = now;
 
         if (isPlayingRef.current) {
+          onTimeChangeRef.current?.(animTimeRef.current * 0.001);
           const nextMetrics = engine.render(animTimeRef.current);
           if (now - lastMetricsPushRef.current >= 200) {
             lastMetricsPushRef.current = now;
@@ -256,13 +261,17 @@ export function StudioCanvas({
 
       const handleSeeked = () => {
         if (disposed) return;
-        setVideoTime(video.currentTime || 0);
+        const t = video.currentTime || 0;
+        setVideoTime(t);
+        onTimeChangeRef.current?.(t);
         renderCurrentVideoFrame();
       };
 
       const handleTimeUpdate = () => {
         if (disposed) return;
-        setVideoTime(video.currentTime || 0);
+        const t = video.currentTime || 0;
+        setVideoTime(t);
+        onTimeChangeRef.current?.(t);
       };
 
       video.addEventListener('loadedmetadata', handleLoadedMetadata);
