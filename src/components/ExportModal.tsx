@@ -47,6 +47,8 @@ interface ExportModalProps {
   media: MediaAsset;
   initialFitMode: MediaFitMode;
   snapshotTimeSec: number;
+  liveVideoElement: HTMLVideoElement | null;
+  mirrorHorizontal: boolean;
 }
 
 export function ExportModal({
@@ -56,6 +58,8 @@ export function ExportModal({
   media,
   initialFitMode,
   snapshotTimeSec,
+  liveVideoElement,
+  mirrorHorizontal,
 }: ExportModalProps) {
   const [format, setFormat] = useState<ExportFormat>(() =>
     media.kind === 'image' ? 'png' : 'mp4'
@@ -136,6 +140,8 @@ export function ExportModal({
         media,
         options,
         snapshotTimeSec,
+        liveVideoElement,
+        mirrorHorizontal,
         onProgress: setProgress,
         signal: controller.signal,
       });

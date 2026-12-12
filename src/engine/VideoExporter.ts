@@ -55,6 +55,8 @@ export interface ExportJobInput {
   media: MediaAsset;
   options: ExportOptions;
   snapshotTimeSec?: number;
+  liveVideoElement?: HTMLVideoElement | null;
+  mirrorHorizontal?: boolean;
   onProgress?: (progress: ExportProgress) => void;
   signal?: AbortSignal;
 }
@@ -410,6 +412,8 @@ async function exportPngInternal({
   media,
   options,
   snapshotTimeSec = 0,
+  liveVideoElement = null,
+  mirrorHorizontal = false,
   onProgress,
   signal,
 }: ExportJobInput): Promise<ExportResult> {
@@ -436,16 +440,23 @@ async function exportPngInternal({
   try {
     engine.resize(width, height);
     engine.setFitMode(options.fitMode);
+    engine.setMirrorHorizontal(mirrorHorizontal);
 
-    if (media.kind === 'image' && media.url) {
+    if (media.kind === 'webcam') {
+      if (!liveVideoElement || liveVideoElement.readyState < 2) {
+        throw new Error('Canlı kamera görüntüsü henüz hazır değil.');
+      }
+      engine.updateSourceFromElement(liveVideoElement, 'webcam');
+      engine.render(performance.now());
+    } else if (media.kind === 'image' && media.url) {
       const img = await loadImageFromUrl(media.url);
       checkAborted(signal);
-      engine.updateSourceFromElement(img);
+      engine.updateSourceFromElement(img, 'image');
       engine.render(0);
     } else if (media.kind === 'video' && media.url) {
       sourceVideo = await createHiddenExportVideo(media.url);
       await seekVideoFrame(sourceVideo, snapshotTimeSec, signal);
-      engine.updateSourceFromElement(sourceVideo);
+      engine.updateSourceFromElement(sourceVideo, 'video');
       engine.render(snapshotTimeSec * 1000);
     } else {
       engine.useTestPattern();
@@ -497,7 +508,15 @@ async function exportWithFFmpegFallback(
   height: number,
   totalDurationSec: number
 ): Promise<ExportResult> {
-  const { recipe, media, options, onProgress, signal } = input;
+  const {
+    recipe,
+    media,
+    options,
+    liveVideoElement = null,
+    mirrorHorizontal = false,
+    onProgress,
+    signal,
+  } = input;
   const fps = Math.max(1, Math.round(options.fps));
   const totalFrames = Math.max(1, Math.round(totalDurationSec * fps));
   const format = options.format === 'webm' ? 'webm' : 'mp4';
@@ -525,10 +544,15 @@ async function exportWithFFmpegFallback(
   try {
     engine.resize(width, height);
     engine.setFitMode(options.fitMode);
+    engine.setMirrorHorizontal(mirrorHorizontal);
 
-    if (media.kind === 'image' && media.url) {
+    if (media.kind === 'webcam') {
+      if (!liveVideoElement || liveVideoElement.readyState < 2) {
+        throw new Error('Canlı kamera akışı dışa aktarma için hazır değil.');
+      }
+    } else if (media.kind === 'image' && media.url) {
       loadedImg = await loadImageFromUrl(media.url);
-      engine.updateSourceFromElement(loadedImg);
+      engine.updateSourceFromElement(loadedImg, 'image');
     } else if (media.kind === 'video' && media.url) {
       sourceVideo = await createHiddenExportVideo(media.url);
     } else {
@@ -540,11 +564,19 @@ async function exportWithFFmpegFallback(
       checkAborted(signal);
       const t = Math.min(i / fps, Math.max(0, totalDurationSec - 0.001));
 
-      if (sourceVideo) {
+      if (media.kind === 'webcam' && liveVideoElement) {
+        const targetWallMs = startTime + (i * 1000) / fps;
+        const waitMs = targetWallMs - performance.now();
+        if (waitMs > 4) {
+          await new Promise<void>((r) => window.setTimeout(r, waitMs));
+        }
+        checkAborted(signal);
+        engine.updateSourceFromElement(liveVideoElement, 'webcam');
+      } else if (sourceVideo) {
         await seekVideoFrame(sourceVideo, t, signal);
-        engine.updateSourceFromElement(sourceVideo);
+        engine.updateSourceFromElement(sourceVideo, 'video');
       } else if (loadedImg) {
-        engine.updateSourceFromElement(loadedImg);
+        engine.updateSourceFromElement(loadedImg, 'image');
       }
 
       engine.render(t * 1000);
@@ -667,7 +699,15 @@ async function exportWithFFmpegFallback(
 }
 
 export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportResult> {
-  const { recipe, media, options, onProgress, signal } = input;
+  const {
+    recipe,
+    media,
+    options,
+    liveVideoElement = null,
+    mirrorHorizontal = false,
+    onProgress,
+    signal,
+  } = input;
   checkAborted(signal);
 
   if (options.format === 'png') {
@@ -692,7 +732,11 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
   });
 
   let totalDurationSec = Math.max(1, options.durationSeconds);
-  if (media.kind === 'video' && media.url) {
+  if (media.kind === 'webcam') {
+    if (!liveVideoElement || liveVideoElement.readyState < 2) {
+      throw new Error('Canlı kamera akışı dışa aktarma için hazır değil.');
+    }
+  } else if (media.kind === 'video' && media.url) {
     sourceVideo = await createHiddenExportVideo(media.url);
     if (Number.isFinite(sourceVideo.duration) && sourceVideo.duration > 0) {
       totalDurationSec = sourceVideo.duration;
@@ -745,10 +789,11 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
   try {
     engine.resize(width, height);
     engine.setFitMode(options.fitMode);
+    engine.setMirrorHorizontal(mirrorHorizontal);
     if (media.kind === 'test-pattern') {
       engine.useTestPattern();
     } else if (loadedImg) {
-      engine.updateSourceFromElement(loadedImg);
+      engine.updateSourceFromElement(loadedImg, 'image');
     }
 
     const mp4Target = format === 'mp4' ? new Mp4ArrayBufferTarget() : null;
@@ -824,11 +869,19 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
       if (encoderError) throw encoderError;
 
       const t = Math.min(i / fps, Math.max(0, totalDurationSec - 0.001));
-      if (sourceVideo) {
+      if (media.kind === 'webcam' && liveVideoElement) {
+        const targetWallMs = startPerf + (i * 1000) / fps;
+        const waitMs = targetWallMs - performance.now();
+        if (waitMs > 4) {
+          await new Promise<void>((r) => window.setTimeout(r, waitMs));
+        }
+        checkAborted(signal);
+        engine.updateSourceFromElement(liveVideoElement, 'webcam');
+      } else if (sourceVideo) {
         await seekVideoFrame(sourceVideo, t, signal);
-        engine.updateSourceFromElement(sourceVideo);
+        engine.updateSourceFromElement(sourceVideo, 'video');
       } else if (loadedImg) {
-        engine.updateSourceFromElement(loadedImg);
+        engine.updateSourceFromElement(loadedImg, 'image');
       }
 
       engine.render(t * 1000);
