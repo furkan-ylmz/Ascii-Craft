@@ -107,3 +107,47 @@ export interface EngineMetrics {
   width: number;
   height: number;
 }
+
+export type ExportFormat = 'png' | 'mp4' | 'webm';
+
+export type ExportResolutionId =
+  | 'original'
+  | 'reels-9-16'
+  | 'post-4-5'
+  | 'square-1-1';
+
+export interface ExportResolutionPreset {
+  id: ExportResolutionId;
+  label: string;
+  aspectLabel: string;
+  width: number | null;
+  height: number | null;
+}
+
+export interface ExportOptions {
+  format: ExportFormat;
+  resolutionId: ExportResolutionId;
+  fps: number;
+  bitrateMbps: number;
+  durationSeconds: number;
+  includeAudio: boolean;
+  fitMode: MediaFitMode;
+}
+
+export type ExportPhase =
+  | 'preparing'
+  | 'rendering'
+  | 'encoding-audio'
+  | 'muxing'
+  | 'done'
+  | 'cancelled';
+
+export interface ExportProgress {
+  phase: ExportPhase;
+  currentFrame: number;
+  totalFrames: number;
+  percent: number;
+  etaSeconds: number | null;
+  message: string;
+  encoderUsed?: 'webcodecs' | 'ffmpeg' | 'png';
+}
