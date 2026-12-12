@@ -9,12 +9,28 @@ import type {
   MediaAsset,
   MediaFitMode,
   PresetId,
+  WebcamDeviceInfo,
 } from './engine/types';
 
 const TEST_PATTERN_MEDIA: MediaAsset = {
   kind: 'test-pattern',
   name: 'Dahili WebGL2 Test Sahnesi',
 };
+
+function mapWebcamError(err: unknown): string {
+  if (err instanceof DOMException) {
+    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+      return 'Kamera erişim izni reddedildi. Tarayıcı adres çubuğundan izin verin.';
+    }
+    if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+      return 'Bağlı bir kamera cihazı bulunamadı.';
+    }
+    if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+      return 'Kamera şu anda başka bir uygulama tarafından kullanılıyor.';
+    }
+  }
+  return err instanceof Error ? err.message : 'Kamera akışı başlatılamadı.';
+}
 
 export function App() {
   const [activePresetId, setActivePresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
@@ -28,8 +44,24 @@ export function App() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [snapshotTimeSec, setSnapshotTimeSec] = useState(0);
 
+  const [webcamStream, setWebcamStream] = useState<MediaStream | null>(null);
+  const [webcamDevices, setWebcamDevices] = useState<WebcamDeviceInfo[]>([]);
+  const [isStartingWebcam, setIsStartingWebcam] = useState(false);
+  const [webcamError, setWebcamError] = useState<string | null>(null);
+  const [mirrorWebcam, setMirrorWebcam] = useState(true);
+
   const objectUrlRef = useRef<string | null>(null);
+  const webcamStreamRef = useRef<MediaStream | null>(null);
+  const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const currentTimeRef = useRef(0);
+
+  const stopWebcamTracks = useCallback(() => {
+    if (webcamStreamRef.current) {
+      webcamStreamRef.current.getTracks().forEach((track) => track.stop());
+      webcamStreamRef.current = null;
+    }
+    setWebcamStream(null);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -37,20 +69,105 @@ export function App() {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
       }
+      if (webcamStreamRef.current) {
+        webcamStreamRef.current.getTracks().forEach((track) => track.stop());
+        webcamStreamRef.current = null;
+      }
     };
   }, []);
 
-  const replaceMedia = useCallback((nextMedia: MediaAsset) => {
-    if (objectUrlRef.current && objectUrlRef.current !== nextMedia.url) {
-      URL.revokeObjectURL(objectUrlRef.current);
-    }
-    objectUrlRef.current = nextMedia.url ?? null;
-    currentTimeRef.current = 0;
-    setMedia(nextMedia);
-    setIsPlaying(true);
-  }, []);
+  const replaceMedia = useCallback(
+    (nextMedia: MediaAsset) => {
+      if (nextMedia.kind !== 'webcam') {
+        stopWebcamTracks();
+        setWebcamError(null);
+      }
+      if (objectUrlRef.current && objectUrlRef.current !== nextMedia.url) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+      objectUrlRef.current = nextMedia.url ?? null;
+      currentTimeRef.current = 0;
+      setMedia(nextMedia);
+      setIsPlaying(true);
+    },
+    [stopWebcamTracks]
+  );
 
   const handleResetToTestPattern = useCallback(() => {
+    replaceMedia(TEST_PATTERN_MEDIA);
+  }, [replaceMedia]);
+
+  const handleStartWebcam = useCallback(
+    async (requestedDeviceId?: string) => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setWebcamError(
+          'Tarayıcı WebRTC kamera API sini desteklemiyor (HTTPS veya localhost gerekir).'
+        );
+        return;
+      }
+
+      setWebcamError(null);
+      setIsStartingWebcam(true);
+      stopWebcamTracks();
+
+      try {
+        const videoConstraint: MediaTrackConstraints = requestedDeviceId
+          ? {
+              deviceId: { exact: requestedDeviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            }
+          : {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            };
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: videoConstraint,
+          audio: false,
+        });
+
+        webcamStreamRef.current = stream;
+        setWebcamStream(stream);
+
+        const track = stream.getVideoTracks()[0];
+        const settings = track?.getSettings();
+        const activeDeviceId = settings?.deviceId ?? requestedDeviceId;
+
+        if (navigator.mediaDevices.enumerateDevices) {
+          const allDevices = await navigator.mediaDevices.enumerateDevices();
+          const cameras = allDevices
+            .filter((d) => d.kind === 'videoinput')
+            .map((d, idx) => ({
+              deviceId: d.deviceId,
+              label: d.label || `Kamera ${idx + 1}`,
+            }));
+          setWebcamDevices(cameras);
+        }
+
+        if (objectUrlRef.current) {
+          URL.revokeObjectURL(objectUrlRef.current);
+          objectUrlRef.current = null;
+        }
+
+        setMedia({
+          kind: 'webcam',
+          name: track?.label || 'Canlı Kamera',
+          width: settings?.width,
+          height: settings?.height,
+          deviceId: activeDeviceId,
+        });
+        setIsPlaying(true);
+      } catch (err) {
+        setWebcamError(mapWebcamError(err));
+      } finally {
+        setIsStartingWebcam(false);
+      }
+    },
+    [stopWebcamTracks]
+  );
+
+  const handleStopWebcam = useCallback(() => {
     replaceMedia(TEST_PATTERN_MEDIA);
   }, [replaceMedia]);
 
@@ -73,15 +190,25 @@ export function App() {
     setFitMode((prev) => (prev === 'contain' ? 'cover' : 'contain'));
   }, []);
 
+  const handleToggleMirrorWebcam = useCallback(() => {
+    setMirrorWebcam((prev) => !prev);
+  }, []);
+
   const handleTimeChange = useCallback((timeSec: number) => {
     currentTimeRef.current = timeSec;
   }, []);
 
+  const handleLiveVideoRef = useCallback((video: HTMLVideoElement | null) => {
+    liveVideoRef.current = video;
+  }, []);
+
   const handleOpenExport = useCallback(() => {
     setSnapshotTimeSec(currentTimeRef.current);
-    setIsPlaying(false);
+    if (media.kind !== 'webcam') {
+      setIsPlaying(false);
+    }
     setIsExportOpen(true);
-  }, []);
+  }, [media.kind]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
@@ -100,7 +227,7 @@ export function App() {
               </span>
             </div>
             <p className="text-xs text-zinc-400">
-              Gerçek zamanlı fotoğraf ve video ASCII sanat stüdyosu
+              Gerçek zamanlı fotoğraf, video ve canlı kamera ASCII sanat stüdyosu
             </p>
           </div>
         </div>
@@ -150,22 +277,31 @@ export function App() {
           <StudioCanvas
             recipe={recipe}
             media={media}
+            webcamStream={webcamStream}
+            mirrorWebcam={mirrorWebcam}
             fitMode={fitMode}
             isPlaying={isPlaying}
             onTogglePlay={handleTogglePlay}
             onToggleFitMode={handleToggleFitMode}
+            onToggleMirrorWebcam={handleToggleMirrorWebcam}
             onSelectMedia={replaceMedia}
             onTimeChange={handleTimeChange}
+            onLiveVideoRef={handleLiveVideoRef}
           />
         </section>
 
         <ControlPanel
           recipe={recipe}
           media={media}
+          webcamDevices={webcamDevices}
+          isStartingWebcam={isStartingWebcam}
+          webcamError={webcamError}
           onChangeRecipe={setRecipe}
           onResetPreset={handleResetActivePreset}
           onSelectMedia={replaceMedia}
           onResetToTestPattern={handleResetToTestPattern}
+          onStartWebcam={(deviceId) => void handleStartWebcam(deviceId)}
+          onStopWebcam={handleStopWebcam}
         />
       </main>
 
@@ -176,6 +312,8 @@ export function App() {
         media={media}
         initialFitMode={fitMode}
         snapshotTimeSec={snapshotTimeSec}
+        liveVideoElement={liveVideoRef.current}
+        mirrorHorizontal={media.kind === 'webcam' && mirrorWebcam}
       />
     </div>
   );

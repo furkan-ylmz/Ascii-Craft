@@ -16,7 +16,12 @@ import {
   PALETTE_PRESETS,
   PHOSPHOR_SWATCHES,
 } from '../engine/presets';
-import type { AsciiRecipe, ColorMode, MediaAsset } from '../engine/types';
+import type {
+  AsciiRecipe,
+  ColorMode,
+  MediaAsset,
+  WebcamDeviceInfo,
+} from '../engine/types';
 import { MediaUploader } from './MediaUploader';
 
 interface SliderControlProps {
@@ -108,19 +113,29 @@ const FONT_WEIGHTS: AsciiRecipe['fontWeight'][] = ['400', '500', '600', '700'];
 interface ControlPanelProps {
   recipe: AsciiRecipe;
   media: MediaAsset;
+  webcamDevices: WebcamDeviceInfo[];
+  isStartingWebcam: boolean;
+  webcamError: string | null;
   onChangeRecipe: (updater: (prev: AsciiRecipe) => AsciiRecipe) => void;
   onResetPreset: () => void;
   onSelectMedia: (asset: MediaAsset) => void;
   onResetToTestPattern: () => void;
+  onStartWebcam: (deviceId?: string) => void;
+  onStopWebcam: () => void;
 }
 
 export function ControlPanel({
   recipe,
   media,
+  webcamDevices,
+  isStartingWebcam,
+  webcamError,
   onChangeRecipe,
   onResetPreset,
   onSelectMedia,
   onResetToTestPattern,
+  onStartWebcam,
+  onStopWebcam,
 }: ControlPanelProps) {
   const updatePaletteColor = (index: number, hex: string) => {
     onChangeRecipe((prev) => {
@@ -169,8 +184,13 @@ export function ControlPanel({
 
       <MediaUploader
         media={media}
+        webcamDevices={webcamDevices}
+        isStartingWebcam={isStartingWebcam}
+        webcamError={webcamError}
         onSelectMedia={onSelectMedia}
         onResetToTestPattern={onResetToTestPattern}
+        onStartWebcam={onStartWebcam}
+        onStopWebcam={onStopWebcam}
       />
 
       <PanelSection

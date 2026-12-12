@@ -1,6 +1,14 @@
 import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import { Film, Image as ImageIcon, RotateCcw, Sparkles, Upload } from 'lucide-react';
-import type { MediaAsset } from '../engine/types';
+import {
+  Camera,
+  CameraOff,
+  Film,
+  Image as ImageIcon,
+  RotateCcw,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import type { MediaAsset, WebcamDeviceInfo } from '../engine/types';
 
 const ACCEPTED_EXTENSIONS = new Set([
   'png',
@@ -115,14 +123,24 @@ export async function createMediaAssetFromFile(file: File): Promise<MediaAsset> 
 
 interface MediaUploaderProps {
   media: MediaAsset;
+  webcamDevices: WebcamDeviceInfo[];
+  isStartingWebcam: boolean;
+  webcamError: string | null;
   onSelectMedia: (asset: MediaAsset) => void;
   onResetToTestPattern: () => void;
+  onStartWebcam: (deviceId?: string) => void;
+  onStopWebcam: () => void;
 }
 
 export function MediaUploader({
   media,
+  webcamDevices,
+  isStartingWebcam,
+  webcamError,
   onSelectMedia,
   onResetToTestPattern,
+  onStartWebcam,
+  onStopWebcam,
 }: MediaUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -171,6 +189,9 @@ export function MediaUploader({
     void handleFile(file);
   };
 
+  const isWebcamActive = media.kind === 'webcam';
+  const displayedError = errorMsg ?? webcamError;
+
   return (
     <div className="space-y-2">
       <div
@@ -216,9 +237,53 @@ export function MediaUploader({
         </div>
       </div>
 
+      <button
+        type="button"
+        disabled={isStartingWebcam}
+        onClick={() => (isWebcamActive ? onStopWebcam() : onStartWebcam())}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+          isWebcamActive
+            ? 'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+            : 'border-zinc-800 bg-zinc-950/80 text-zinc-200 hover:border-cyan-500/50 hover:text-cyan-100'
+        }`}
+      >
+        {isWebcamActive ? (
+          <>
+            <CameraOff className="h-3.5 w-3.5 text-rose-300" />
+            <span>Kamerayı Durdur</span>
+          </>
+        ) : (
+          <>
+            <Camera className="h-3.5 w-3.5 text-cyan-400" />
+            <span>
+              {isStartingWebcam
+                ? 'Kamera Bağlanıyor...'
+                : 'Canlı Kamera (Webcam)'}
+            </span>
+          </>
+        )}
+      </button>
+
+      {isWebcamActive && webcamDevices.length > 1 && (
+        <select
+          value={media.deviceId ?? ''}
+          onChange={(e) => onStartWebcam(e.target.value)}
+          aria-label="Kamera cihazı seç"
+          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-cyan-500/60"
+        >
+          {webcamDevices.map((dev) => (
+            <option key={dev.deviceId} value={dev.deviceId}>
+              {dev.label}
+            </option>
+          ))}
+        </select>
+      )}
+
       <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-2.5 py-1.5 text-[11px]">
         <div className="flex min-w-0 items-center gap-2">
-          {media.kind === 'video' ? (
+          {media.kind === 'webcam' ? (
+            <Camera className="h-3.5 w-3.5 shrink-0 text-rose-400" />
+          ) : media.kind === 'video' ? (
             <Film className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
           ) : media.kind === 'image' ? (
             <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
@@ -248,9 +313,9 @@ export function MediaUploader({
         )}
       </div>
 
-      {errorMsg && (
+      {displayedError && (
         <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
-          {errorMsg}
+          {displayedError}
         </p>
       )}
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   AlertTriangle,
+  FlipHorizontal2,
   Maximize2,
   Minimize2,
   Pause,
@@ -29,25 +30,33 @@ function formatSeconds(sec: number): string {
 interface StudioCanvasProps {
   recipe: AsciiRecipe;
   media: MediaAsset;
+  webcamStream: MediaStream | null;
+  mirrorWebcam: boolean;
   fitMode: MediaFitMode;
   isPlaying: boolean;
   onTogglePlay: () => void;
   onToggleFitMode: () => void;
+  onToggleMirrorWebcam: () => void;
   onSelectMedia: (asset: MediaAsset) => void;
   onMetricsChange?: (metrics: EngineMetrics) => void;
   onTimeChange?: (timeSec: number) => void;
+  onLiveVideoRef?: (video: HTMLVideoElement | null) => void;
 }
 
 export function StudioCanvas({
   recipe,
   media,
+  webcamStream,
+  mirrorWebcam,
   fitMode,
   isPlaying,
   onTogglePlay,
   onToggleFitMode,
+  onToggleMirrorWebcam,
   onSelectMedia,
   onMetricsChange,
   onTimeChange,
+  onLiveVideoRef,
 }: StudioCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -58,6 +67,7 @@ export function StudioCanvas({
   const recipeRef = useRef(recipe);
   const mediaRef = useRef(media);
   const fitModeRef = useRef(fitMode);
+  const mirrorWebcamRef = useRef(mirrorWebcam);
   const onTimeChangeRef = useRef(onTimeChange);
   const animTimeRef = useRef(0);
   const lastRafRef = useRef<number | null>(null);
@@ -82,7 +92,13 @@ export function StudioCanvas({
   recipeRef.current = recipe;
   mediaRef.current = media;
   fitModeRef.current = fitMode;
+  mirrorWebcamRef.current = mirrorWebcam;
   onTimeChangeRef.current = onTimeChange;
+
+  useEffect(() => {
+    onLiveVideoRef?.(videoRef.current);
+    return () => onLiveVideoRef?.(null);
+  }, [onLiveVideoRef]);
 
   // Initialize WebGL2 engine + ResizeObserver + test-pattern loop
   useEffect(() => {
@@ -94,6 +110,9 @@ export function StudioCanvas({
     try {
       engine = new WebGLAsciiEngine(canvas, recipeRef.current);
       engine.setFitMode(fitModeRef.current);
+      engine.setMirrorHorizontal(
+        mediaRef.current.kind === 'webcam' && mirrorWebcamRef.current
+      );
       engineRef.current = engine;
       setErrorMessage(null);
     } catch (err) {
@@ -163,12 +182,13 @@ export function StudioCanvas({
     };
   }, [onMetricsChange]);
 
-  // Sync recipe and fitMode changes immediately
+  // Sync recipe, fitMode, and webcam mirror immediately
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     engine.setRecipe(recipe);
     engine.setFitMode(fitMode);
+    engine.setMirrorHorizontal(media.kind === 'webcam' && mirrorWebcam);
 
     if (
       media.kind !== 'test-pattern' ||
@@ -178,9 +198,9 @@ export function StudioCanvas({
       setMetrics(nextMetrics);
       onMetricsChange?.(nextMetrics);
     }
-  }, [recipe, fitMode, media.kind, onMetricsChange]);
+  }, [recipe, fitMode, mirrorWebcam, media.kind, onMetricsChange]);
 
-  // Handle media source switching (test-pattern / image / video + requestVideoFrameCallback)
+  // Handle media source switching (test-pattern / image / video / webcam)
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
@@ -200,7 +220,7 @@ export function StudioCanvas({
       const img = new Image();
       img.onload = () => {
         if (cancelled) return;
-        engine.updateSourceFromElement(img);
+        engine.updateSourceFromElement(img, 'image');
         const snapshot = engine.render(performance.now());
         setMetrics(snapshot);
         onMetricsChange?.(snapshot);
@@ -213,6 +233,74 @@ export function StudioCanvas({
       img.src = media.url;
       return () => {
         cancelled = true;
+      };
+    }
+
+    if (media.kind === 'webcam' && webcamStream) {
+      const video = videoRef.current;
+      if (!video) return;
+
+      let disposed = false;
+      let rvfcId: number | null = null;
+      let fallbackRafId = 0;
+
+      const pushWebcamMetrics = (snapshot: EngineMetrics, now: number) => {
+        if (now - lastMetricsPushRef.current >= 150) {
+          lastMetricsPushRef.current = now;
+          setMetrics(snapshot);
+          onMetricsChange?.(snapshot);
+        }
+      };
+
+      video.srcObject = webcamStream;
+      video.muted = true;
+      video.loop = false;
+      void video.play().catch(() => {});
+
+      const handleLoadedData = () => {
+        if (disposed || video.readyState < 2) return;
+        engine.updateSourceFromElement(video, 'webcam');
+        const snapshot = engine.render(performance.now());
+        setMetrics(snapshot);
+        onMetricsChange?.(snapshot);
+      };
+      video.addEventListener('loadeddata', handleLoadedData);
+
+      if (typeof video.requestVideoFrameCallback === 'function') {
+        const onFrame = (now: number) => {
+          if (disposed) return;
+          if (isPlayingRef.current && video.readyState >= 2) {
+            engine.updateSourceFromElement(video, 'webcam');
+            const snapshot = engine.render(now);
+            pushWebcamMetrics(snapshot, now);
+          }
+          rvfcId = video.requestVideoFrameCallback(onFrame);
+        };
+        rvfcId = video.requestVideoFrameCallback(onFrame);
+      } else {
+        const onRaf = (now: number) => {
+          if (disposed) return;
+          if (isPlayingRef.current && video.readyState >= 2) {
+            engine.updateSourceFromElement(video, 'webcam');
+            const snapshot = engine.render(now);
+            pushWebcamMetrics(snapshot, now);
+          }
+          fallbackRafId = window.requestAnimationFrame(onRaf);
+        };
+        fallbackRafId = window.requestAnimationFrame(onRaf);
+      }
+
+      return () => {
+        disposed = true;
+        if (rvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+          video.cancelVideoFrameCallback(rvfcId);
+        }
+        if (fallbackRafId) {
+          window.cancelAnimationFrame(fallbackRafId);
+        }
+        video.removeEventListener('loadeddata', handleLoadedData);
+        video.pause();
+        video.srcObject = null;
       };
     }
 
@@ -235,7 +323,7 @@ export function StudioCanvas({
 
       const renderCurrentVideoFrame = (now = performance.now()) => {
         if (disposed || video.readyState < 2) return;
-        engine.updateSourceFromElement(video);
+        engine.updateSourceFromElement(video, 'video');
         const snapshot = engine.render(now);
         setMetrics(snapshot);
         onMetricsChange?.(snapshot);
@@ -274,6 +362,8 @@ export function StudioCanvas({
         onTimeChangeRef.current?.(t);
       };
 
+      video.loop = true;
+      video.srcObject = null;
       video.addEventListener('loadedmetadata', handleLoadedMetadata);
       video.addEventListener('loadeddata', handleLoadedData);
       video.addEventListener('seeked', handleSeeked);
@@ -287,18 +377,18 @@ export function StudioCanvas({
         const onFrame = (now: number) => {
           if (disposed) return;
           if (video.readyState >= 2) {
-            engine.updateSourceFromElement(video);
+            engine.updateSourceFromElement(video, 'video');
             const snapshot = engine.render(now);
             pushVideoMetrics(snapshot, now);
           }
-          rvfcId = video.requestVideoFrameCallback!(onFrame);
+          rvfcId = video.requestVideoFrameCallback(onFrame);
         };
         rvfcId = video.requestVideoFrameCallback(onFrame);
       } else {
         const onRaf = (now: number) => {
           if (disposed) return;
           if (video.readyState >= 2 && !video.paused) {
-            engine.updateSourceFromElement(video);
+            engine.updateSourceFromElement(video, 'video');
             const snapshot = engine.render(now);
             pushVideoMetrics(snapshot, now);
           }
@@ -324,7 +414,7 @@ export function StudioCanvas({
         video.load();
       };
     }
-  }, [media, onMetricsChange]);
+  }, [media, webcamStream, onMetricsChange]);
 
   // Sync play/pause & mute state for video element
   useEffect(() => {
@@ -452,15 +542,38 @@ export function StudioCanvas({
               {isPlaying ? (
                 <>
                   <Pause className="h-3.5 w-3.5 text-cyan-400" />
-                  <span>Duraklat</span>
+                  <span>{media.kind === 'webcam' ? 'Dondur' : 'Duraklat'}</span>
                 </>
               ) : (
                 <>
                   <Play className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Oynat</span>
+                  <span>{media.kind === 'webcam' ? 'Sürdür' : 'Oynat'}</span>
                 </>
               )}
             </button>
+          )}
+
+          {media.kind === 'webcam' && (
+            <>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-rose-300">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+                CANLI
+              </span>
+
+              <button
+                type="button"
+                onClick={onToggleMirrorWebcam}
+                title="Yatay ayna görünümünü aç/kapat"
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                  mirrorWebcam
+                    ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
+                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700'
+                }`}
+              >
+                <FlipHorizontal2 className="h-3 w-3" />
+                <span>Ayna</span>
+              </button>
+            </>
           )}
 
           {media.kind === 'video' && (
