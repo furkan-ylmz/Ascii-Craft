@@ -26,7 +26,12 @@ export type PresetId =
 
 export type MediaFitMode = 'contain' | 'cover';
 
-export type MediaSourceKind = 'test-pattern' | 'image' | 'video';
+export type MediaSourceKind = 'test-pattern' | 'image' | 'video' | 'webcam';
+
+export interface WebcamDeviceInfo {
+  deviceId: string;
+  label: string;
+}
 
 export interface MediaAsset {
   kind: MediaSourceKind;
@@ -36,6 +41,7 @@ export interface MediaAsset {
   height?: number;
   duration?: number;
   file?: File;
+  deviceId?: string;
 }
 
 export interface PalettePreset {

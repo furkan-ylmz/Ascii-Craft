@@ -16,6 +16,7 @@ uniform int uRampCount;
 
 uniform vec2 uUvScale;
 uniform vec2 uUvOffset;
+uniform int uMirrorX;
 
 uniform float uBrightness;
 uniform float uContrast;
@@ -50,7 +51,8 @@ vec3 gradeColor(vec3 c) {
 }
 
 vec2 toSourceUv(vec2 gridUv) {
-  return (gridUv - 0.5) * uUvScale + 0.5 + uUvOffset;
+  vec2 oriented = (uMirrorX == 1) ? vec2(1.0 - gridUv.x, gridUv.y) : gridUv;
+  return (oriented - 0.5) * uUvScale + 0.5 + uUvOffset;
 }
 
 vec3 sampleSourceClamped(vec2 gridUv) {

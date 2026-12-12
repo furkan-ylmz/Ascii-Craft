@@ -71,6 +71,7 @@ export class WebGLAsciiEngine {
   private uploadedTexHeight = 0;
   private sourceKind: MediaSourceKind = 'test-pattern';
   private fitMode: MediaFitMode = 'contain';
+  private mirrorHorizontal = false;
   private sourceWidth = 1280;
   private sourceHeight = 720;
 
@@ -126,6 +127,7 @@ export class WebGLAsciiEngine {
       'uRampCount',
       'uUvScale',
       'uUvOffset',
+      'uMirrorX',
       'uBrightness',
       'uContrast',
       'uSaturation',
@@ -359,8 +361,13 @@ export class WebGLAsciiEngine {
     this.fitMode = mode;
   }
 
+  public setMirrorHorizontal(mirror: boolean): void {
+    this.mirrorHorizontal = mirror;
+  }
+
   public updateSourceFromElement(
-    element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement
+    element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
+    explicitKind?: 'image' | 'video' | 'webcam'
   ): void {
     const gl = this.gl;
     if (!this.uploadedSourceTex) {
@@ -386,7 +393,8 @@ export class WebGLAsciiEngine {
 
     if (elemWidth <= 0 || elemHeight <= 0) return;
 
-    this.sourceKind = element instanceof HTMLVideoElement ? 'video' : 'image';
+    this.sourceKind =
+      explicitKind ?? (element instanceof HTMLVideoElement ? 'video' : 'image');
     this.sourceWidth = elemWidth;
     this.sourceHeight = elemHeight;
 
@@ -578,6 +586,10 @@ export class WebGLAsciiEngine {
     gl.uniform1i(this.asciiProg.uniforms.uRampCount, this.atlasData.rampCount);
     gl.uniform2f(this.asciiProg.uniforms.uUvScale, uvScaleX, uvScaleY);
     gl.uniform2f(this.asciiProg.uniforms.uUvOffset, 0.0, 0.0);
+    gl.uniform1i(
+      this.asciiProg.uniforms.uMirrorX,
+      this.mirrorHorizontal && this.sourceKind !== 'test-pattern' ? 1 : 0
+    );
 
     gl.uniform1f(this.asciiProg.uniforms.uBrightness, this.recipe.brightness);
     gl.uniform1f(this.asciiProg.uniforms.uContrast, this.recipe.contrast);
