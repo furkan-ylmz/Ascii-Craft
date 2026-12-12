@@ -54,10 +54,7 @@ vec2 toSourceUv(vec2 gridUv) {
 }
 
 vec3 sampleSourceClamped(vec2 gridUv) {
-  vec2 suv = toSourceUv(gridUv);
-  if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) {
-    return uBackgroundColor;
-  }
+  vec2 suv = clamp(toSourceUv(gridUv), 0.001, 0.999);
   return gradeColor(texture(uSourceTex, suv).rgb);
 }
 
@@ -105,6 +102,19 @@ void main() {
   vec2 cellLocalUv = fract(cellPos);
   vec2 cellCenterUv = (cellIndex + 0.5) / uGridSize;
   vec2 stepUv = 1.0 / uGridSize;
+
+  // Keep letterbox margins cleanly filled with background color when using 'contain'
+  vec2 centerSrcUv = toSourceUv(cellCenterUv);
+  if (
+    centerSrcUv.x < 0.0 ||
+    centerSrcUv.x > 1.0 ||
+    centerSrcUv.y < 0.0 ||
+    centerSrcUv.y > 1.0
+  ) {
+    outAscii = vec4(uBackgroundColor, 0.0);
+    outHazeSource = vec4(0.0, 0.0, 0.0, 1.0);
+    return;
+  }
 
   // 2x2 sub-cell box sample for clean downsampling without shimmering
   vec2 q = stepUv * 0.25;

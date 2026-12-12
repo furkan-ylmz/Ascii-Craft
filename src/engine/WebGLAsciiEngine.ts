@@ -5,7 +5,13 @@ import blurFrag from '../shaders/blur.frag?raw';
 import compositeFrag from '../shaders/composite.frag?raw';
 
 import { FontAtlasGenerator } from './FontAtlasGenerator';
-import type { AsciiRecipe, EngineMetrics, FontAtlasData, MediaSourceKind } from './types';
+import type {
+  AsciiRecipe,
+  EngineMetrics,
+  FontAtlasData,
+  MediaFitMode,
+  MediaSourceKind,
+} from './types';
 
 interface RenderTarget {
   fbo: WebGLFramebuffer;
@@ -61,7 +67,10 @@ export class WebGLAsciiEngine {
   private bloomWideFboB: RenderTarget | null = null;
 
   private uploadedSourceTex: WebGLTexture | null = null;
+  private uploadedTexWidth = 0;
+  private uploadedTexHeight = 0;
   private sourceKind: MediaSourceKind = 'test-pattern';
+  private fitMode: MediaFitMode = 'contain';
   private sourceWidth = 1280;
   private sourceHeight = 720;
 
@@ -346,6 +355,10 @@ export class WebGLAsciiEngine {
     this.sourceHeight = this.height;
   }
 
+  public setFitMode(mode: MediaFitMode): void {
+    this.fitMode = mode;
+  }
+
   public updateSourceFromElement(
     element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement
   ): void {
@@ -354,6 +367,8 @@ export class WebGLAsciiEngine {
       const tex = gl.createTexture();
       if (!tex) return;
       this.uploadedSourceTex = tex;
+      this.uploadedTexWidth = 0;
+      this.uploadedTexHeight = 0;
     }
 
     const elemWidth =
@@ -377,11 +392,37 @@ export class WebGLAsciiEngine {
 
     gl.bindTexture(gl.TEXTURE_2D, this.uploadedSourceTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, element);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    if (
+      elemWidth === this.uploadedTexWidth &&
+      elemHeight === this.uploadedTexHeight
+    ) {
+      gl.texSubImage2D(
+        gl.TEXTURE_2D,
+        0,
+        0,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        element
+      );
+    } else {
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        element
+      );
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.uploadedTexWidth = elemWidth;
+      this.uploadedTexHeight = elemHeight;
+    }
+
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
@@ -488,15 +529,25 @@ export class WebGLAsciiEngine {
       activeSourceTex = this.uploadedSourceTex;
     }
 
-    // Aspect-preserving UV fit ('contain') for arbitrary source ratios
+    // Aspect-preserving UV fit ('contain' or 'cover') for arbitrary source ratios
     const canvasAspect = this.width / Math.max(this.height, 1);
     const srcAspect = this.sourceWidth / Math.max(this.sourceHeight, 1);
     let uvScaleX = 1.0;
     let uvScaleY = 1.0;
-    if (srcAspect > canvasAspect) {
-      uvScaleY = srcAspect / canvasAspect;
-    } else if (srcAspect < canvasAspect) {
-      uvScaleX = canvasAspect / srcAspect;
+    if (this.sourceKind !== 'test-pattern') {
+      if (this.fitMode === 'cover') {
+        if (srcAspect > canvasAspect) {
+          uvScaleX = canvasAspect / srcAspect;
+        } else if (srcAspect < canvasAspect) {
+          uvScaleY = srcAspect / canvasAspect;
+        }
+      } else {
+        if (srcAspect > canvasAspect) {
+          uvScaleY = srcAspect / canvasAspect;
+        } else if (srcAspect < canvasAspect) {
+          uvScaleX = canvasAspect / srcAspect;
+        }
+      }
     }
 
     // Passes 1-4: Grid/Sobel + Bayer Dither + Font Atlas Lookup + Color Quantization
