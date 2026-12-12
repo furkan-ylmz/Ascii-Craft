@@ -12,6 +12,18 @@ export const DEFAULT_FONT_FAMILY =
 
 export const CHARSET_OPTIONS: CharsetOption[] = [
   {
+    id: 'matrix',
+    label: 'Fotoğraf Matrisi',
+    chars: '·.:-=+*#%@',
+    description: 'Gölge detaylarını koruyan yoğun fotoğraf karakter seti',
+  },
+  {
+    id: 'dots',
+    label: 'Nokta Matrisi',
+    chars: '·:•◦+*#%@',
+    description: 'Kare piksel-nokta estetiği için dairesel yoğunluk skalası',
+  },
+  {
     id: 'standard',
     label: 'Standart ASCII',
     chars: ' .:-=+*#%@',
@@ -86,6 +98,48 @@ export const PHOSPHOR_SWATCHES = [
 
 export const PRESETS: AsciiPreset[] = [
   {
+    id: 'photo-matrix',
+    name: 'Photo Matrix',
+    description:
+      'Yüksek benzerlikli gerçek renk, kare hücre matrisi, hücre dolgusu ve detay keskinleştirme.',
+    badge: 'True Color',
+    previewColors: ['#0d1321', '#3b82f6', '#f97316', '#f8fafc'],
+    recipe: {
+      cols: 144,
+      cellAspect: 'square',
+      charsetId: 'matrix',
+      charset: '·.:-=+*#%@',
+      fontFamily: DEFAULT_FONT_FAMILY,
+      fontWeight: '600',
+      invertLuminance: false,
+      bayerSize: 4,
+      ditherStrength: 0.18,
+      sobelEnabled: false,
+      sobelThreshold: 0.28,
+      sharpness: 0.35,
+      colorMode: 'truecolor',
+      palette: [
+        '#141c24',
+        '#253a47',
+        '#476b6f',
+        '#7fa382',
+        '#c4b47c',
+        '#e3b88f',
+        '#f2e5d5',
+      ],
+      foregroundColor: '#f8fafc',
+      duotoneShadowColor: '#1e293b',
+      backgroundColor: '#06080d',
+      cellFill: 0.58,
+      brightness: 0.02,
+      contrast: 1.08,
+      saturation: 1.12,
+      bloomIntensity: 0.30,
+      bloomThreshold: 0.78,
+      hazeAlpha: 0.12,
+    },
+  },
+  {
     id: 'bioluminescent-jellyfish',
     name: 'Bioluminescent Jellyfish',
     description:
@@ -93,7 +147,8 @@ export const PRESETS: AsciiPreset[] = [
     badge: 'Neon + Sobel',
     previewColors: ['#02040a', '#0055ff', '#00f0ff', '#ff2a85'],
     recipe: {
-      cols: 84,
+      cols: 100,
+      cellAspect: 'compact',
       charsetId: 'detailed',
       charset: ' .·:;+=xX$&#@',
       fontFamily: DEFAULT_FONT_FAMILY,
@@ -103,6 +158,7 @@ export const PRESETS: AsciiPreset[] = [
       ditherStrength: 0.28,
       sobelEnabled: true,
       sobelThreshold: 0.24,
+      sharpness: 0.15,
       colorMode: 'palette',
       palette: [
         '#030712',
@@ -116,6 +172,7 @@ export const PRESETS: AsciiPreset[] = [
       foregroundColor: '#00f0ff',
       duotoneShadowColor: '#0b1b4a',
       backgroundColor: '#02040a',
+      cellFill: 0.0,
       brightness: 0.02,
       contrast: 1.32,
       saturation: 1.25,
@@ -132,9 +189,10 @@ export const PRESETS: AsciiPreset[] = [
     badge: '8×8 Bayer + Haze',
     previewColors: ['#131b23', '#3b5d66', '#8ea885', '#e4c79c'],
     recipe: {
-      cols: 112,
-      charsetId: 'standard',
-      charset: ' .:-=+*#%@',
+      cols: 128,
+      cellAspect: 'square',
+      charsetId: 'dots',
+      charset: '·:•◦+*#%@',
       fontFamily: DEFAULT_FONT_FAMILY,
       fontWeight: '500',
       invertLuminance: false,
@@ -142,6 +200,7 @@ export const PRESETS: AsciiPreset[] = [
       ditherStrength: 0.62,
       sobelEnabled: false,
       sobelThreshold: 0.3,
+      sharpness: 0.28,
       colorMode: 'palette',
       palette: [
         '#141c24',
@@ -155,6 +214,7 @@ export const PRESETS: AsciiPreset[] = [
       foregroundColor: '#e3d5c3',
       duotoneShadowColor: '#253a47',
       backgroundColor: '#0c1117',
+      cellFill: 0.45,
       brightness: 0.03,
       contrast: 1.12,
       saturation: 0.92,
@@ -171,7 +231,8 @@ export const PRESETS: AsciiPreset[] = [
     badge: 'Monokrom CRT',
     previewColors: ['#000000', '#004d1f', '#00b347', '#00ff66'],
     recipe: {
-      cols: 92,
+      cols: 100,
+      cellAspect: 'classic',
       charsetId: 'standard',
       charset: ' .:-=+*#%@',
       fontFamily: DEFAULT_FONT_FAMILY,
@@ -181,11 +242,13 @@ export const PRESETS: AsciiPreset[] = [
       ditherStrength: 0.34,
       sobelEnabled: false,
       sobelThreshold: 0.28,
+      sharpness: 0.12,
       colorMode: 'monochrome',
       palette: ['#000000', '#003b17', '#008f39', '#00ff66'],
       foregroundColor: '#00ff66',
       duotoneShadowColor: '#003b17',
       backgroundColor: '#000000',
+      cellFill: 0.0,
       brightness: 0.0,
       contrast: 1.2,
       saturation: 1.0,
@@ -202,7 +265,8 @@ export const PRESETS: AsciiPreset[] = [
     badge: 'Editorial Print',
     previewColors: ['#f4efe6', '#c5bfb3', '#52504b', '#141413'],
     recipe: {
-      cols: 88,
+      cols: 100,
+      cellAspect: 'classic',
       charsetId: 'detailed',
       charset: ' .·:;+=xX$&#@',
       fontFamily: DEFAULT_FONT_FAMILY,
@@ -212,11 +276,13 @@ export const PRESETS: AsciiPreset[] = [
       ditherStrength: 0.22,
       sobelEnabled: false,
       sobelThreshold: 0.28,
+      sharpness: 0.20,
       colorMode: 'monochrome',
       palette: ['#f4efe6', '#9a9488', '#42403c', '#141413'],
       foregroundColor: '#141413',
       duotoneShadowColor: '#52504b',
       backgroundColor: '#f4efe6',
+      cellFill: 0.0,
       brightness: 0.0,
       contrast: 1.38,
       saturation: 0.0,
@@ -227,7 +293,7 @@ export const PRESETS: AsciiPreset[] = [
   },
 ];
 
-export const DEFAULT_PRESET_ID: PresetId = 'bioluminescent-jellyfish';
+export const DEFAULT_PRESET_ID: PresetId = 'photo-matrix';
 
 export const EXPORT_RESOLUTIONS: ExportResolutionPreset[] = [
   {

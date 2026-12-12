@@ -1,4 +1,6 @@
 export type CharsetId =
+  | 'matrix'
+  | 'dots'
   | 'standard'
   | 'detailed'
   | 'minimal'
@@ -6,6 +8,8 @@ export type CharsetId =
   | 'blocks'
   | 'braille'
   | 'custom';
+
+export type CellAspectMode = 'square' | 'compact' | 'classic';
 
 export interface CharsetOption {
   id: CharsetId;
@@ -19,6 +23,7 @@ export type ColorMode = 'truecolor' | 'palette' | 'monochrome' | 'duotone';
 export type BayerSize = 4 | 8;
 
 export type PresetId =
+  | 'photo-matrix'
   | 'bioluminescent-jellyfish'
   | 'lakeside-crt-haze'
   | 'classic-phosphor-terminal'
@@ -54,6 +59,7 @@ export interface PalettePreset {
 
 export interface AsciiRecipe {
   cols: number;
+  cellAspect: CellAspectMode;
   charsetId: CharsetId;
   charset: string;
   fontFamily: string;
@@ -65,12 +71,14 @@ export interface AsciiRecipe {
 
   sobelEnabled: boolean;
   sobelThreshold: number;
+  sharpness: number;
 
   colorMode: ColorMode;
   palette: string[];
   foregroundColor: string;
   duotoneShadowColor: string;
   backgroundColor: string;
+  cellFill: number;
 
   brightness: number;
   contrast: number;
