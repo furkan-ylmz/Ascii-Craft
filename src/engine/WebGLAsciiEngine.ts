@@ -146,12 +146,14 @@ export class WebGLAsciiEngine {
       'uDitherStrength',
       'uSobelEnabled',
       'uSobelThreshold',
+      'uSharpness',
       'uColorMode',
       'uPalette[0]',
       'uPaletteCount',
       'uForegroundColor',
       'uDuotoneShadowColor',
       'uBackgroundColor',
+      'uCellFill',
     ]);
     this.blurProg = this.createProgram(quadVert, blurFrag, [
       'uTexture',
@@ -174,6 +176,7 @@ export class WebGLAsciiEngine {
       charset: this.recipe.charset,
       fontFamily: this.recipe.fontFamily,
       fontWeight: this.recipe.fontWeight,
+      cellAspect: this.recipe.cellAspect,
     });
 
     this.resize(Math.max(canvas.width, 320), Math.max(canvas.height, 240));
@@ -358,6 +361,7 @@ export class WebGLAsciiEngine {
       charset: this.recipe.charset,
       fontFamily: this.recipe.fontFamily,
       fontWeight: this.recipe.fontWeight,
+      cellAspect: this.recipe.cellAspect,
     });
   }
 
@@ -444,11 +448,51 @@ export class WebGLAsciiEngine {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  public getGridDimensions(): { cols: number; rows: number } {
-    const cols = Math.max(8, Math.round(this.recipe.cols));
+  private getUvFitScale(): { uvScaleX: number; uvScaleY: number } {
+    if (this.sourceKind === 'test-pattern') {
+      return { uvScaleX: 1.0, uvScaleY: 1.0 };
+    }
+    const canvasAspect = this.width / Math.max(this.height, 1);
+    const srcAspect = this.sourceWidth / Math.max(this.sourceHeight, 1);
+    let uvScaleX = 1.0;
+    let uvScaleY = 1.0;
+
+    if (this.fitMode === 'cover') {
+      if (srcAspect > canvasAspect) {
+        uvScaleX = canvasAspect / srcAspect;
+      } else if (srcAspect < canvasAspect) {
+        uvScaleY = srcAspect / canvasAspect;
+      }
+    } else {
+      if (srcAspect > canvasAspect) {
+        uvScaleY = srcAspect / canvasAspect;
+      } else if (srcAspect < canvasAspect) {
+        uvScaleX = canvasAspect / srcAspect;
+      }
+    }
+
+    return { uvScaleX, uvScaleY };
+  }
+
+  public getGridDimensions(): {
+    cols: number;
+    rows: number;
+    mediaCols: number;
+    mediaRows: number;
+  } {
+    const requestedCols = Math.max(8, Math.round(this.recipe.cols));
+    const { uvScaleX, uvScaleY } = this.getUvFitScale();
+    const rawCanvasCols =
+      uvScaleX > 1.0 ? Math.round(requestedCols * uvScaleX) : requestedCols;
+    const cols = Math.min(
+      rawCanvasCols,
+      Math.max(requestedCols, Math.floor(this.width / 3))
+    );
     const aspect = this.height / Math.max(this.width, 1);
     const rows = Math.max(4, Math.round(cols * aspect * this.atlasData.charAspect));
-    return { cols, rows };
+    const mediaCols = Math.max(1, Math.round(cols / Math.max(uvScaleX, 1.0)));
+    const mediaRows = Math.max(1, Math.round(rows / Math.max(uvScaleY, 1.0)));
+    return { cols, rows, mediaCols, mediaRows };
   }
 
   private drawFullscreen(): void {
@@ -548,28 +592,10 @@ export class WebGLAsciiEngine {
     }
 
     // Aspect-preserving UV fit ('contain' or 'cover') for arbitrary source ratios
-    const canvasAspect = this.width / Math.max(this.height, 1);
-    const srcAspect = this.sourceWidth / Math.max(this.sourceHeight, 1);
-    let uvScaleX = 1.0;
-    let uvScaleY = 1.0;
-    if (this.sourceKind !== 'test-pattern') {
-      if (this.fitMode === 'cover') {
-        if (srcAspect > canvasAspect) {
-          uvScaleX = canvasAspect / srcAspect;
-        } else if (srcAspect < canvasAspect) {
-          uvScaleY = srcAspect / canvasAspect;
-        }
-      } else {
-        if (srcAspect > canvasAspect) {
-          uvScaleY = srcAspect / canvasAspect;
-        } else if (srcAspect < canvasAspect) {
-          uvScaleX = canvasAspect / srcAspect;
-        }
-      }
-    }
+    const { uvScaleX, uvScaleY } = this.getUvFitScale();
 
     // Passes 1-4: Grid/Sobel + Bayer Dither + Font Atlas Lookup + Color Quantization
-    const { cols, rows } = this.getGridDimensions();
+    const { cols, rows, mediaCols, mediaRows } = this.getGridDimensions();
     gl.bindFramebuffer(gl.FRAMEBUFFER, asciiFbo.fbo);
     gl.viewport(0, 0, asciiFbo.width, asciiFbo.height);
     gl.useProgram(this.asciiProg.program);
@@ -614,6 +640,7 @@ export class WebGLAsciiEngine {
 
     gl.uniform1i(this.asciiProg.uniforms.uSobelEnabled, this.recipe.sobelEnabled ? 1 : 0);
     gl.uniform1f(this.asciiProg.uniforms.uSobelThreshold, this.recipe.sobelThreshold);
+    gl.uniform1f(this.asciiProg.uniforms.uSharpness, this.recipe.sharpness);
 
     gl.uniform1i(this.asciiProg.uniforms.uColorMode, COLOR_MODE_INDEX[this.recipe.colorMode]);
 
@@ -634,6 +661,7 @@ export class WebGLAsciiEngine {
     gl.uniform3f(this.asciiProg.uniforms.uForegroundColor, fgR, fgG, fgB);
     gl.uniform3f(this.asciiProg.uniforms.uDuotoneShadowColor, shR, shG, shB);
     gl.uniform3f(this.asciiProg.uniforms.uBackgroundColor, bgR, bgG, bgB);
+    gl.uniform1f(this.asciiProg.uniforms.uCellFill, this.recipe.cellFill);
 
     this.drawFullscreen();
 
@@ -714,8 +742,8 @@ export class WebGLAsciiEngine {
     return {
       fps: this.currentFps,
       frameTimeMs: this.currentFrameTimeMs,
-      cols,
-      rows,
+      cols: mediaCols,
+      rows: mediaRows,
       width: this.width,
       height: this.height,
     };

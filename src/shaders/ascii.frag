@@ -28,6 +28,7 @@ uniform float uDitherStrength;
 
 uniform int uSobelEnabled;
 uniform float uSobelThreshold;
+uniform float uSharpness;
 
 uniform int uColorMode;
 uniform vec3 uPalette[8];
@@ -35,6 +36,7 @@ uniform int uPaletteCount;
 uniform vec3 uForegroundColor;
 uniform vec3 uDuotoneShadowColor;
 uniform vec3 uBackgroundColor;
+uniform float uCellFill;
 
 const float PI = 3.14159265359;
 
@@ -126,6 +128,16 @@ void main() {
   vec3 s3 = sampleSourceClamped(cellCenterUv + vec2( q.x,  q.y));
   vec3 cellColor = (s0 + s1 + s2 + s3) * 0.25;
 
+  // Optional cell-space unsharp masking for crisper local detail before glyph/color mapping
+  if (uSharpness > 0.001) {
+    vec3 nL = sampleSourceClamped(cellCenterUv + vec2(-stepUv.x, 0.0));
+    vec3 nR = sampleSourceClamped(cellCenterUv + vec2( stepUv.x, 0.0));
+    vec3 nT = sampleSourceClamped(cellCenterUv + vec2(0.0,  stepUv.y));
+    vec3 nB = sampleSourceClamped(cellCenterUv + vec2(0.0, -stepUv.y));
+    vec3 blurAvg = (nL + nR + nT + nB) * 0.25;
+    cellColor = clamp(cellColor + (cellColor - blurAvg) * (uSharpness * 1.15), 0.0, 1.0);
+  }
+
   float lum = luminance(cellColor);
 
   // Pass 1: Optional 3x3 Sobel Edge Analysis
@@ -208,7 +220,16 @@ void main() {
     fgColor = mix(uDuotoneShadowColor, uForegroundColor, ditheredLum);
   }
 
-  vec3 asciiRgb = mix(uBackgroundColor, fgColor, glyphAlpha);
+  vec3 asciiRgb;
+  if (uCellFill > 0.001) {
+    vec2 edgeDist = min(cellLocalUv, 1.0 - cellLocalUv);
+    float cellMask = smoothstep(0.0, 0.14, min(edgeDist.x, edgeDist.y));
+    vec3 tileBg = mix(uBackgroundColor, fgColor * 0.62, uCellFill * mix(0.45, 1.0, cellMask));
+    vec3 liftedFg = clamp(fgColor * (1.0 + 0.26 * uCellFill) + vec3(0.035 * uCellFill), 0.0, 1.0);
+    asciiRgb = mix(tileBg, liftedFg, glyphAlpha);
+  } else {
+    asciiRgb = mix(uBackgroundColor, fgColor, glyphAlpha);
+  }
   outAscii = vec4(asciiRgb, glyphAlpha);
 
   // Underlying color layer for Soft Haze (modulated by cell energy so pure black stays clean)

@@ -1,4 +1,4 @@
-import type { FontAtlasData } from './types';
+import type { CellAspectMode, FontAtlasData } from './types';
 
 const SOBEL_EDGE_GLYPHS = ['|', '-', '/', '\\'] as const;
 
@@ -6,6 +6,7 @@ export interface FontAtlasOptions {
   charset: string;
   fontFamily: string;
   fontWeight: string;
+  cellAspect?: CellAspectMode;
   fontSize?: number;
 }
 
@@ -29,8 +30,9 @@ export class FontAtlasGenerator {
 
   public generate(options: FontAtlasOptions): FontAtlasData {
     const fontSize = options.fontSize ?? 48;
+    const cellAspect = options.cellAspect ?? 'square';
     const rampChars = Array.from(options.charset.length > 0 ? options.charset : ' .:-=+*#%@');
-    const cacheKey = `${rampChars.join('')}|${options.fontFamily}|${options.fontWeight}|${fontSize}`;
+    const cacheKey = `${rampChars.join('')}|${options.fontFamily}|${options.fontWeight}|${fontSize}|${cellAspect}`;
 
     if (this.cachedData && this.cachedKey === cacheKey) {
       return this.cachedData;
@@ -51,10 +53,29 @@ export class FontAtlasGenerator {
       }
     }
 
-    const padX = 6;
-    const padY = 6;
-    const innerWidth = Math.max(8, Math.ceil(maxAdvance));
-    const innerHeight = Math.max(12, Math.ceil(fontSize * 1.28));
+    let innerWidth: number;
+    let innerHeight: number;
+    let padX: number;
+    let padY: number;
+
+    if (cellAspect === 'square') {
+      const innerSize = Math.max(Math.ceil(maxAdvance), Math.ceil(fontSize * 0.92));
+      innerWidth = innerSize;
+      innerHeight = innerSize;
+      padX = 8;
+      padY = 8;
+    } else if (cellAspect === 'compact') {
+      innerWidth = Math.max(8, Math.ceil(maxAdvance));
+      innerHeight = Math.max(12, Math.ceil(fontSize * 1.08));
+      padX = 6;
+      padY = 6;
+    } else {
+      innerWidth = Math.max(8, Math.ceil(maxAdvance));
+      innerHeight = Math.max(12, Math.ceil(fontSize * 1.24));
+      padX = 6;
+      padY = 6;
+    }
+
     const cellWidth = innerWidth + padX * 2;
     const cellHeight = innerHeight + padY * 2;
 
