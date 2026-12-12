@@ -3,7 +3,12 @@ import { Download, Terminal } from 'lucide-react';
 import { ControlPanel } from './components/ControlPanel';
 import { ExportModal } from './components/ExportModal';
 import { StudioCanvas } from './components/StudioCanvas';
-import { DEFAULT_PRESET_ID, PRESETS, getPresetById } from './engine/presets';
+import {
+  DEFAULT_PRESET_ID,
+  PRESETS,
+  cloneRecipe,
+  getPresetById,
+} from './engine/presets';
 import type {
   AsciiRecipe,
   MediaAsset,
@@ -34,10 +39,9 @@ function mapWebcamError(err: unknown): string {
 
 export function App() {
   const [activePresetId, setActivePresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
-  const [recipe, setRecipe] = useState<AsciiRecipe>(() => {
-    const base = getPresetById(DEFAULT_PRESET_ID).recipe;
-    return { ...base, palette: [...base.palette] };
-  });
+  const [recipe, setRecipe] = useState<AsciiRecipe>(() =>
+    cloneRecipe(getPresetById(DEFAULT_PRESET_ID).recipe)
+  );
   const [media, setMedia] = useState<MediaAsset>(TEST_PATTERN_MEDIA);
   const [fitMode, setFitMode] = useState<MediaFitMode>('contain');
   const [isPlaying, setIsPlaying] = useState(true);
@@ -101,7 +105,7 @@ export function App() {
     async (requestedDeviceId?: string) => {
       if (!navigator.mediaDevices?.getUserMedia) {
         setWebcamError(
-          'Tarayıcı WebRTC kamera API sini desteklemiyor (HTTPS veya localhost gerekir).'
+          'Tarayıcı WebRTC kamera API\'sini desteklemiyor (HTTPS veya localhost gerekir).'
         );
         return;
       }
@@ -174,12 +178,12 @@ export function App() {
   const handleSelectPreset = useCallback((id: PresetId) => {
     const preset = getPresetById(id);
     setActivePresetId(preset.id);
-    setRecipe({ ...preset.recipe, palette: [...preset.recipe.palette] });
+    setRecipe(cloneRecipe(preset.recipe));
   }, []);
 
   const handleResetActivePreset = useCallback(() => {
     const preset = getPresetById(activePresetId);
-    setRecipe({ ...preset.recipe, palette: [...preset.recipe.palette] });
+    setRecipe(cloneRecipe(preset.recipe));
   }, [activePresetId]);
 
   const handleTogglePlay = useCallback(() => {

@@ -10,21 +10,21 @@ import {
   X,
 } from 'lucide-react';
 import {
-  EXPORT_RESOLUTIONS,
   exportAsciiMedia,
   resolveExportDimensions,
-  triggerBlobDownload,
-  type ExportResult,
-} from '../engine/VideoExporter';
+} from '../engine/MediaExporter';
+import { EXPORT_RESOLUTIONS } from '../engine/presets';
 import type {
   AsciiRecipe,
   ExportFormat,
   ExportOptions,
   ExportProgress,
   ExportResolutionId,
+  ExportResult,
   MediaAsset,
   MediaFitMode,
 } from '../engine/types';
+import { triggerBlobDownload } from '../utils/media';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

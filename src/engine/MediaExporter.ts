@@ -1,70 +1,24 @@
 import { ArrayBufferTarget as Mp4ArrayBufferTarget, Muxer as Mp4Muxer } from 'mp4-muxer';
 import { ArrayBufferTarget as WebmArrayBufferTarget, Muxer as WebmMuxer } from 'webm-muxer';
-import { WebGLAsciiEngine } from './WebGLAsciiEngine';
+import { EXPORT_RESOLUTIONS } from './presets';
 import type {
-  AsciiRecipe,
-  ExportOptions,
-  ExportProgress,
+  ExportJobInput,
   ExportResolutionId,
-  ExportResolutionPreset,
+  ExportResult,
   MediaAsset,
 } from './types';
+import { WebGLAsciiEngine } from './WebGLAsciiEngine';
 
-export const EXPORT_RESOLUTIONS: ExportResolutionPreset[] = [
-  {
-    id: 'original',
-    label: 'Orijinal Boyut',
-    aspectLabel: 'Kaynak',
-    width: null,
-    height: null,
-  },
-  {
-    id: 'reels-9-16',
-    label: 'Instagram Reels',
-    aspectLabel: '9:16',
-    width: 1080,
-    height: 1920,
-  },
-  {
-    id: 'post-4-5',
-    label: 'Instagram Post',
-    aspectLabel: '4:5',
-    width: 1080,
-    height: 1350,
-  },
-  {
-    id: 'square-1-1',
-    label: 'Kare',
-    aspectLabel: '1:1',
-    width: 1080,
-    height: 1080,
-  },
-];
-
-export interface ExportResult {
-  blob: Blob;
-  filename: string;
-  width: number;
-  height: number;
-  mimeType: string;
-  encoderUsed: 'webcodecs' | 'ffmpeg' | 'png';
-}
-
-export interface ExportJobInput {
-  recipe: AsciiRecipe;
-  media: MediaAsset;
-  options: ExportOptions;
-  snapshotTimeSec?: number;
-  liveVideoElement?: HTMLVideoElement | null;
-  mirrorHorizontal?: boolean;
-  onProgress?: (progress: ExportProgress) => void;
-  signal?: AbortSignal;
+interface PreparedExportSource {
+  sourceVideo: HTMLVideoElement | null;
+  loadedImg: HTMLImageElement | null;
 }
 
 function makeEven(value: number): number {
   return Math.max(2, Math.round(value / 2) * 2);
 }
 
+/** Resolve pixel dimensions for an export resolution preset, ensuring even dimensions for video codecs. */
 export function resolveExportDimensions(
   resolutionId: ExportResolutionId,
   media: MediaAsset,
@@ -82,10 +36,11 @@ export function resolveExportDimensions(
 
 function buildOutputFilename(media: MediaAsset, ext: string): string {
   const rawBase = media.name.replace(/\.[^/.]+$/, '').trim() || 'ascii-studio';
-  const safeBase = rawBase
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'ascii-studio';
+  const safeBase =
+    rawBase
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'ascii-studio';
   return `${safeBase}-ascii.${ext}`;
 }
 
@@ -97,6 +52,24 @@ function checkAborted(signal?: AbortSignal): void {
 
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 0));
+}
+
+async function readMediaArrayBuffer(media: MediaAsset): Promise<ArrayBuffer | null> {
+  if (media.file) {
+    return media.file.arrayBuffer();
+  }
+  if (media.url) {
+    const response = await fetch(media.url);
+    return response.arrayBuffer();
+  }
+  return null;
+}
+
+function disposeHiddenVideo(video: HTMLVideoElement | null): void {
+  if (!video) return;
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
 }
 
 async function loadImageFromUrl(url: string): Promise<HTMLImageElement> {
@@ -180,18 +153,71 @@ async function seekVideoFrame(
   });
 }
 
+async function prepareSourceForEngine(
+  engine: WebGLAsciiEngine,
+  media: MediaAsset,
+  liveVideoElement: HTMLVideoElement | null,
+  existingVideo: HTMLVideoElement | null = null,
+  existingImg: HTMLImageElement | null = null
+): Promise<PreparedExportSource> {
+  if (media.kind === 'webcam') {
+    if (!liveVideoElement || liveVideoElement.readyState < 2) {
+      throw new Error('Canlı kamera akışı dışa aktarma için hazır değil.');
+    }
+    return { sourceVideo: null, loadedImg: null };
+  }
+
+  if (media.kind === 'image' && media.url) {
+    const loadedImg = existingImg ?? (await loadImageFromUrl(media.url));
+    engine.updateSourceFromElement(loadedImg, 'image');
+    return { sourceVideo: null, loadedImg };
+  }
+
+  if (media.kind === 'video' && media.url) {
+    const sourceVideo = existingVideo ?? (await createHiddenExportVideo(media.url));
+    return { sourceVideo, loadedImg: null };
+  }
+
+  engine.useTestPattern();
+  return { sourceVideo: null, loadedImg: null };
+}
+
+async function renderFrameForExport(
+  engine: WebGLAsciiEngine,
+  media: MediaAsset,
+  source: PreparedExportSource,
+  liveVideoElement: HTMLVideoElement | null,
+  frameIndex: number,
+  fps: number,
+  totalDurationSec: number,
+  startPerfMs: number,
+  signal?: AbortSignal
+): Promise<void> {
+  const timeSec = Math.min(frameIndex / fps, Math.max(0, totalDurationSec - 0.001));
+
+  if (media.kind === 'webcam' && liveVideoElement) {
+    const targetWallMs = startPerfMs + (frameIndex * 1000) / fps;
+    const waitMs = targetWallMs - performance.now();
+    if (waitMs > 4) {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, waitMs));
+    }
+    checkAborted(signal);
+    engine.updateSourceFromElement(liveVideoElement, 'webcam');
+  } else if (source.sourceVideo) {
+    await seekVideoFrame(source.sourceVideo, timeSec, signal);
+    engine.updateSourceFromElement(source.sourceVideo, 'video');
+  } else if (source.loadedImg) {
+    engine.updateSourceFromElement(source.loadedImg, 'image');
+  }
+
+  engine.render(timeSec * 1000);
+}
+
 async function decodeVideoAudioBuffer(media: MediaAsset): Promise<AudioBuffer | null> {
   if (media.kind !== 'video') return null;
   try {
-    let arrayBuffer: ArrayBuffer;
-    if (media.file) {
-      arrayBuffer = await media.file.arrayBuffer();
-    } else if (media.url) {
-      const response = await fetch(media.url);
-      arrayBuffer = await response.arrayBuffer();
-    } else {
-      return null;
-    }
+    const arrayBuffer = await readMediaArrayBuffer(media);
+    if (!arrayBuffer) return null;
 
     const AudioCtx =
       window.AudioContext ||
@@ -355,14 +381,13 @@ async function muxAudioWithFFmpeg(
   media: MediaAsset,
   signal?: AbortSignal
 ): Promise<Uint8Array> {
-  if (!media.file && !media.url) {
+  const origBuffer = await readMediaArrayBuffer(media);
+  if (!origBuffer) {
     return silentMp4Bytes;
   }
 
   const ffmpeg = await createLoadedFFmpeg(signal);
-  const origBytes = media.file
-    ? new Uint8Array(await media.file.arrayBuffer())
-    : new Uint8Array(await (await fetch(media.url!)).arrayBuffer());
+  const origBytes = new Uint8Array(origBuffer);
 
   try {
     await ffmpeg.writeFile('video_only.mp4', silentMp4Bytes);
@@ -493,11 +518,7 @@ async function exportPngInternal({
       encoderUsed: 'png',
     };
   } finally {
-    if (sourceVideo) {
-      sourceVideo.pause();
-      sourceVideo.removeAttribute('src');
-      sourceVideo.load();
-    }
+    disposeHiddenVideo(sourceVideo);
     engine.dispose();
   }
 }
@@ -537,49 +558,29 @@ async function exportWithFFmpegFallback(
   canvas.height = height;
   const engine = new WebGLAsciiEngine(canvas, recipe);
 
-  let sourceVideo: HTMLVideoElement | null = null;
-  let loadedImg: HTMLImageElement | null = null;
+  let prepared: PreparedExportSource = { sourceVideo: null, loadedImg: null };
   const writtenFiles: string[] = [];
 
   try {
     engine.resize(width, height);
     engine.setFitMode(options.fitMode);
     engine.setMirrorHorizontal(mirrorHorizontal);
-
-    if (media.kind === 'webcam') {
-      if (!liveVideoElement || liveVideoElement.readyState < 2) {
-        throw new Error('Canlı kamera akışı dışa aktarma için hazır değil.');
-      }
-    } else if (media.kind === 'image' && media.url) {
-      loadedImg = await loadImageFromUrl(media.url);
-      engine.updateSourceFromElement(loadedImg, 'image');
-    } else if (media.kind === 'video' && media.url) {
-      sourceVideo = await createHiddenExportVideo(media.url);
-    } else {
-      engine.useTestPattern();
-    }
+    prepared = await prepareSourceForEngine(engine, media, liveVideoElement);
 
     const startTime = performance.now();
     for (let i = 0; i < totalFrames; i++) {
       checkAborted(signal);
-      const t = Math.min(i / fps, Math.max(0, totalDurationSec - 0.001));
-
-      if (media.kind === 'webcam' && liveVideoElement) {
-        const targetWallMs = startTime + (i * 1000) / fps;
-        const waitMs = targetWallMs - performance.now();
-        if (waitMs > 4) {
-          await new Promise<void>((r) => window.setTimeout(r, waitMs));
-        }
-        checkAborted(signal);
-        engine.updateSourceFromElement(liveVideoElement, 'webcam');
-      } else if (sourceVideo) {
-        await seekVideoFrame(sourceVideo, t, signal);
-        engine.updateSourceFromElement(sourceVideo, 'video');
-      } else if (loadedImg) {
-        engine.updateSourceFromElement(loadedImg, 'image');
-      }
-
-      engine.render(t * 1000);
+      await renderFrameForExport(
+        engine,
+        media,
+        prepared,
+        liveVideoElement,
+        i,
+        fps,
+        totalDurationSec,
+        startTime,
+        signal
+      );
 
       const frameBlob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
@@ -621,14 +622,14 @@ async function exportWithFFmpegFallback(
 
     const args: string[] = ['-framerate', String(fps), '-i', 'f_%05d.png'];
     let hasOrigInput = false;
-    if (options.includeAudio && media.kind === 'video' && (media.file || media.url)) {
-      const origBytes = media.file
-        ? new Uint8Array(await media.file.arrayBuffer())
-        : new Uint8Array(await (await fetch(media.url!)).arrayBuffer());
-      await ffmpeg.writeFile('orig_media', origBytes);
-      writtenFiles.push('orig_media');
-      hasOrigInput = true;
-      args.push('-i', 'orig_media');
+    if (options.includeAudio && media.kind === 'video') {
+      const origBuffer = await readMediaArrayBuffer(media);
+      if (origBuffer) {
+        await ffmpeg.writeFile('orig_media', new Uint8Array(origBuffer));
+        writtenFiles.push('orig_media');
+        hasOrigInput = true;
+        args.push('-i', 'orig_media');
+      }
     }
 
     const bitrateStr = `${Math.round(options.bitrateMbps * 1000)}k`;
@@ -685,11 +686,7 @@ async function exportWithFFmpegFallback(
       encoderUsed: 'ffmpeg',
     };
   } finally {
-    if (sourceVideo) {
-      sourceVideo.pause();
-      sourceVideo.removeAttribute('src');
-      sourceVideo.load();
-    }
+    disposeHiddenVideo(prepared.sourceVideo);
     engine.dispose();
     for (const f of writtenFiles) {
       await ffmpeg.deleteFile(f).catch(() => {});
@@ -698,6 +695,7 @@ async function exportWithFFmpegFallback(
   }
 }
 
+/** Export the current ASCII studio composition as PNG, MP4 (H.264), or WebM with audio preservation. */
 export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportResult> {
   const {
     recipe,
@@ -755,11 +753,7 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
   );
 
   if (!videoConfig) {
-    if (sourceVideo) {
-      sourceVideo.pause();
-      sourceVideo.removeAttribute('src');
-      sourceVideo.load();
-    }
+    disposeHiddenVideo(sourceVideo);
     return exportWithFFmpegFallback(input, width, height, totalDurationSec);
   }
 
@@ -790,11 +784,15 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
     engine.resize(width, height);
     engine.setFitMode(options.fitMode);
     engine.setMirrorHorizontal(mirrorHorizontal);
-    if (media.kind === 'test-pattern') {
-      engine.useTestPattern();
-    } else if (loadedImg) {
-      engine.updateSourceFromElement(loadedImg, 'image');
-    }
+    const prepared = await prepareSourceForEngine(
+      engine,
+      media,
+      liveVideoElement,
+      sourceVideo,
+      loadedImg
+    );
+    sourceVideo = prepared.sourceVideo;
+    loadedImg = prepared.loadedImg;
 
     const mp4Target = format === 'mp4' ? new Mp4ArrayBufferTarget() : null;
     const webmTarget = format === 'webm' ? new WebmArrayBufferTarget() : null;
@@ -868,23 +866,17 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
       checkAborted(signal);
       if (encoderError) throw encoderError;
 
-      const t = Math.min(i / fps, Math.max(0, totalDurationSec - 0.001));
-      if (media.kind === 'webcam' && liveVideoElement) {
-        const targetWallMs = startPerf + (i * 1000) / fps;
-        const waitMs = targetWallMs - performance.now();
-        if (waitMs > 4) {
-          await new Promise<void>((r) => window.setTimeout(r, waitMs));
-        }
-        checkAborted(signal);
-        engine.updateSourceFromElement(liveVideoElement, 'webcam');
-      } else if (sourceVideo) {
-        await seekVideoFrame(sourceVideo, t, signal);
-        engine.updateSourceFromElement(sourceVideo, 'video');
-      } else if (loadedImg) {
-        engine.updateSourceFromElement(loadedImg, 'image');
-      }
-
-      engine.render(t * 1000);
+      await renderFrameForExport(
+        engine,
+        media,
+        prepared,
+        liveVideoElement,
+        i,
+        fps,
+        totalDurationSec,
+        startPerf,
+        signal
+      );
 
       const frame = new VideoFrame(canvas, {
         timestamp: i * frameDurationUs,
@@ -1003,23 +995,7 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
     if (audioEncoder && audioEncoder.state !== 'closed') {
       audioEncoder.close();
     }
-    if (sourceVideo) {
-      sourceVideo.pause();
-      sourceVideo.removeAttribute('src');
-      sourceVideo.load();
-    }
+    disposeHiddenVideo(sourceVideo);
     engine.dispose();
   }
-}
-
-export function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

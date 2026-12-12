@@ -5,13 +5,23 @@ import blurFrag from '../shaders/blur.frag?raw';
 import compositeFrag from '../shaders/composite.frag?raw';
 
 import { FontAtlasGenerator } from './FontAtlasGenerator';
+import { cloneRecipe } from './presets';
 import type {
   AsciiRecipe,
+  ColorMode,
   EngineMetrics,
   FontAtlasData,
   MediaFitMode,
   MediaSourceKind,
+  UploadedMediaKind,
 } from './types';
+
+const COLOR_MODE_INDEX: Record<ColorMode, number> = {
+  truecolor: 0,
+  palette: 1,
+  monochrome: 2,
+  duotone: 3,
+};
 
 interface RenderTarget {
   fbo: WebGLFramebuffer;
@@ -159,7 +169,7 @@ export class WebGLAsciiEngine {
     ]);
 
     this.atlasGenerator = new FontAtlasGenerator(gl);
-    this.recipe = { ...initialRecipe, palette: [...initialRecipe.palette] };
+    this.recipe = cloneRecipe(initialRecipe);
     this.atlasData = this.atlasGenerator.generate({
       charset: this.recipe.charset,
       fontFamily: this.recipe.fontFamily,
@@ -343,7 +353,7 @@ export class WebGLAsciiEngine {
   }
 
   public setRecipe(recipe: AsciiRecipe): void {
-    this.recipe = { ...recipe, palette: [...recipe.palette] };
+    this.recipe = cloneRecipe(recipe);
     this.atlasData = this.atlasGenerator.generate({
       charset: this.recipe.charset,
       fontFamily: this.recipe.fontFamily,
@@ -367,7 +377,7 @@ export class WebGLAsciiEngine {
 
   public updateSourceFromElement(
     element: HTMLImageElement | HTMLVideoElement | HTMLCanvasElement,
-    explicitKind?: 'image' | 'video' | 'webcam'
+    explicitKind?: UploadedMediaKind
   ): void {
     const gl = this.gl;
     if (!this.uploadedSourceTex) {
@@ -523,7 +533,7 @@ export class WebGLAsciiEngine {
     gl.bindVertexArray(this.vao);
     gl.disable(gl.BLEND);
 
-    // 0. Source texture generation (built-in test visual for Milestone 1)
+    // 0. Source texture selection (built-in test pattern or uploaded media/webcam)
     let activeSourceTex: WebGLTexture;
     if (this.sourceKind === 'test-pattern' || !this.uploadedSourceTex) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, sourceFbo.fbo);
@@ -605,15 +615,7 @@ export class WebGLAsciiEngine {
     gl.uniform1i(this.asciiProg.uniforms.uSobelEnabled, this.recipe.sobelEnabled ? 1 : 0);
     gl.uniform1f(this.asciiProg.uniforms.uSobelThreshold, this.recipe.sobelThreshold);
 
-    const colorModeIndex =
-      this.recipe.colorMode === 'truecolor'
-        ? 0
-        : this.recipe.colorMode === 'palette'
-          ? 1
-          : this.recipe.colorMode === 'monochrome'
-            ? 2
-            : 3;
-    gl.uniform1i(this.asciiProg.uniforms.uColorMode, colorModeIndex);
+    gl.uniform1i(this.asciiProg.uniforms.uColorMode, COLOR_MODE_INDEX[this.recipe.colorMode]);
 
     const paletteFlat = new Float32Array(24);
     const paletteCount = Math.min(this.recipe.palette.length, 8);

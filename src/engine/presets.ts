@@ -1,4 +1,11 @@
-import type { AsciiPreset, CharsetOption, PalettePreset, PresetId } from './types';
+import type {
+  AsciiPreset,
+  AsciiRecipe,
+  CharsetOption,
+  ExportResolutionPreset,
+  PalettePreset,
+  PresetId,
+} from './types';
 
 export const DEFAULT_FONT_FAMILY =
   "'Cascadia Mono', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace";
@@ -221,6 +228,42 @@ export const PRESETS: AsciiPreset[] = [
 ];
 
 export const DEFAULT_PRESET_ID: PresetId = 'bioluminescent-jellyfish';
+
+export const EXPORT_RESOLUTIONS: ExportResolutionPreset[] = [
+  {
+    id: 'original',
+    label: 'Orijinal Boyut',
+    aspectLabel: 'Kaynak',
+    width: null,
+    height: null,
+  },
+  {
+    id: 'reels-9-16',
+    label: 'Instagram Reels',
+    aspectLabel: '9:16',
+    width: 1080,
+    height: 1920,
+  },
+  {
+    id: 'post-4-5',
+    label: 'Instagram Post',
+    aspectLabel: '4:5',
+    width: 1080,
+    height: 1350,
+  },
+  {
+    id: 'square-1-1',
+    label: 'Kare',
+    aspectLabel: '1:1',
+    width: 1080,
+    height: 1080,
+  },
+];
+
+/** Create a shallow copy of an AsciiRecipe with a cloned palette array. */
+export function cloneRecipe(recipe: AsciiRecipe): AsciiRecipe {
+  return { ...recipe, palette: [...recipe.palette] };
+}
 
 export function getPresetById(id: PresetId): AsciiPreset {
   return PRESETS.find((preset) => preset.id === id) ?? PRESETS[0];

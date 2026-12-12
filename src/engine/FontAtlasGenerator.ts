@@ -22,7 +22,7 @@ export class FontAtlasGenerator {
     this.canvas = document.createElement('canvas');
     const ctx = this.canvas.getContext('2d', { willReadFrequently: false });
     if (!ctx) {
-      throw new Error('2D canvas context could not be initialized for FontAtlasGenerator');
+      throw new Error('FontAtlasGenerator için 2D canvas bağlamı başlatılamadı.');
     }
     this.ctx = ctx;
   }
@@ -84,7 +84,7 @@ export class FontAtlasGenerator {
     if (!this.currentTexture) {
       const tex = gl.createTexture();
       if (!tex) {
-        throw new Error('Failed to create WebGLTexture for FontAtlas');
+        throw new Error('FontAtlas için WebGLTexture oluşturulamadı.');
       }
       this.currentTexture = tex;
     }

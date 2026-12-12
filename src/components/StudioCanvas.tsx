@@ -17,7 +17,43 @@ import type {
   MediaAsset,
   MediaFitMode,
 } from '../engine/types';
-import { createMediaAssetFromFile } from './MediaUploader';
+import { createMediaAssetFromFile } from '../utils/media';
+
+/** Attach a requestVideoFrameCallback loop (with rAF fallback) to drive frame uploads. */
+function startVideoFrameLoop(
+  video: HTMLVideoElement,
+  onTick: (now: number) => void
+): () => void {
+  let active = true;
+  let rvfcId: number | null = null;
+  let rafId = 0;
+
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    const onFrame = (now: number) => {
+      if (!active) return;
+      onTick(now);
+      rvfcId = video.requestVideoFrameCallback(onFrame);
+    };
+    rvfcId = video.requestVideoFrameCallback(onFrame);
+  } else {
+    const onRaf = (now: number) => {
+      if (!active) return;
+      onTick(now);
+      rafId = window.requestAnimationFrame(onRaf);
+    };
+    rafId = window.requestAnimationFrame(onRaf);
+  }
+
+  return () => {
+    active = false;
+    if (rvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
+      video.cancelVideoFrameCallback(rvfcId);
+    }
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+    }
+  };
+}
 
 function formatSeconds(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '0:00';
@@ -241,8 +277,6 @@ export function StudioCanvas({
       if (!video) return;
 
       let disposed = false;
-      let rvfcId: number | null = null;
-      let fallbackRafId = 0;
 
       const pushWebcamMetrics = (snapshot: EngineMetrics, now: number) => {
         if (now - lastMetricsPushRef.current >= 150) {
@@ -266,38 +300,17 @@ export function StudioCanvas({
       };
       video.addEventListener('loadeddata', handleLoadedData);
 
-      if (typeof video.requestVideoFrameCallback === 'function') {
-        const onFrame = (now: number) => {
-          if (disposed) return;
-          if (isPlayingRef.current && video.readyState >= 2) {
-            engine.updateSourceFromElement(video, 'webcam');
-            const snapshot = engine.render(now);
-            pushWebcamMetrics(snapshot, now);
-          }
-          rvfcId = video.requestVideoFrameCallback(onFrame);
-        };
-        rvfcId = video.requestVideoFrameCallback(onFrame);
-      } else {
-        const onRaf = (now: number) => {
-          if (disposed) return;
-          if (isPlayingRef.current && video.readyState >= 2) {
-            engine.updateSourceFromElement(video, 'webcam');
-            const snapshot = engine.render(now);
-            pushWebcamMetrics(snapshot, now);
-          }
-          fallbackRafId = window.requestAnimationFrame(onRaf);
-        };
-        fallbackRafId = window.requestAnimationFrame(onRaf);
-      }
+      const stopLoop = startVideoFrameLoop(video, (now) => {
+        if (isPlayingRef.current && video.readyState >= 2) {
+          engine.updateSourceFromElement(video, 'webcam');
+          const snapshot = engine.render(now);
+          pushWebcamMetrics(snapshot, now);
+        }
+      });
 
       return () => {
         disposed = true;
-        if (rvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
-          video.cancelVideoFrameCallback(rvfcId);
-        }
-        if (fallbackRafId) {
-          window.cancelAnimationFrame(fallbackRafId);
-        }
+        stopLoop();
         video.removeEventListener('loadeddata', handleLoadedData);
         video.pause();
         video.srcObject = null;
@@ -309,8 +322,7 @@ export function StudioCanvas({
       if (!video) return;
 
       let disposed = false;
-      let rvfcId: number | null = null;
-      let fallbackRafId = 0;
+      const usesRvfc = typeof video.requestVideoFrameCallback === 'function';
 
       const pushVideoMetrics = (snapshot: EngineMetrics, now: number) => {
         if (now - lastMetricsPushRef.current >= 150) {
@@ -373,38 +385,17 @@ export function StudioCanvas({
       video.currentTime = 0;
       video.load();
 
-      if (typeof video.requestVideoFrameCallback === 'function') {
-        const onFrame = (now: number) => {
-          if (disposed) return;
-          if (video.readyState >= 2) {
-            engine.updateSourceFromElement(video, 'video');
-            const snapshot = engine.render(now);
-            pushVideoMetrics(snapshot, now);
-          }
-          rvfcId = video.requestVideoFrameCallback(onFrame);
-        };
-        rvfcId = video.requestVideoFrameCallback(onFrame);
-      } else {
-        const onRaf = (now: number) => {
-          if (disposed) return;
-          if (video.readyState >= 2 && !video.paused) {
-            engine.updateSourceFromElement(video, 'video');
-            const snapshot = engine.render(now);
-            pushVideoMetrics(snapshot, now);
-          }
-          fallbackRafId = window.requestAnimationFrame(onRaf);
-        };
-        fallbackRafId = window.requestAnimationFrame(onRaf);
-      }
+      const stopLoop = startVideoFrameLoop(video, (now) => {
+        if (video.readyState >= 2 && (usesRvfc || !video.paused)) {
+          engine.updateSourceFromElement(video, 'video');
+          const snapshot = engine.render(now);
+          pushVideoMetrics(snapshot, now);
+        }
+      });
 
       return () => {
         disposed = true;
-        if (rvfcId !== null && typeof video.cancelVideoFrameCallback === 'function') {
-          video.cancelVideoFrameCallback(rvfcId);
-        }
-        if (fallbackRafId) {
-          window.cancelAnimationFrame(fallbackRafId);
-        }
+        stopLoop();
         video.removeEventListener('loadedmetadata', handleLoadedMetadata);
         video.removeEventListener('loadeddata', handleLoadedData);
         video.removeEventListener('seeked', handleSeeked);

@@ -28,6 +28,8 @@ export type MediaFitMode = 'contain' | 'cover';
 
 export type MediaSourceKind = 'test-pattern' | 'image' | 'video' | 'webcam';
 
+export type UploadedMediaKind = Exclude<MediaSourceKind, 'test-pattern'>;
+
 export interface WebcamDeviceInfo {
   deviceId: string;
   label: string;
@@ -156,4 +158,24 @@ export interface ExportProgress {
   etaSeconds: number | null;
   message: string;
   encoderUsed?: 'webcodecs' | 'ffmpeg' | 'png';
+}
+
+export interface ExportResult {
+  blob: Blob;
+  filename: string;
+  width: number;
+  height: number;
+  mimeType: string;
+  encoderUsed: 'webcodecs' | 'ffmpeg' | 'png';
+}
+
+export interface ExportJobInput {
+  recipe: AsciiRecipe;
+  media: MediaAsset;
+  options: ExportOptions;
+  snapshotTimeSec?: number;
+  liveVideoElement?: HTMLVideoElement | null;
+  mirrorHorizontal?: boolean;
+  onProgress?: (progress: ExportProgress) => void;
+  signal?: AbortSignal;
 }
