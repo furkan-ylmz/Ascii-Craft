@@ -1,4 +1,4 @@
-import type { AsciiPreset, CharsetOption, PresetId } from './types';
+import type { AsciiPreset, CharsetOption, PalettePreset, PresetId } from './types';
 
 export const DEFAULT_FONT_FAMILY =
   "'Cascadia Mono', 'JetBrains Mono', 'Fira Code', 'Consolas', monospace";
@@ -34,7 +34,48 @@ export const CHARSET_OPTIONS: CharsetOption[] = [
     chars: ' ░▒▓█',
     description: 'Yumuşak piksel yoğunluğu için Unicode blokları',
   },
+  {
+    id: 'braille',
+    label: 'Braille Yoğunluk',
+    chars: ' ⠀⠁⠃⠇⠏⠟⠿⡿⣿',
+    description: 'Nokta matrisi dokulu yüksek detaylı Braille karakterleri',
+  },
 ];
+
+export const PALETTE_PRESETS: PalettePreset[] = [
+  {
+    id: 'neon-jellyfish',
+    label: 'Neon Bioluminescent',
+    colors: ['#030712', '#0c1e4a', '#0059ff', '#00d9ff', '#7c3aed', '#ff2a85', '#c7f9ff'],
+  },
+  {
+    id: 'retro-synthwave',
+    label: 'Retro Synthwave',
+    colors: ['#120428', '#3c096c', '#7b2cbf', '#f72585', '#ff9e00', '#ffd166'],
+  },
+  {
+    id: 'lakeside-pastel',
+    label: 'Lakeside Pastel',
+    colors: ['#141c24', '#253a47', '#476b6f', '#7fa382', '#c4b47c', '#e3b88f', '#f2e5d5'],
+  },
+  {
+    id: 'retro-handheld',
+    label: 'Retro LCD',
+    colors: ['#0f380f', '#306230', '#8bac0f', '#9bbc0f'],
+  },
+  {
+    id: 'amber-crt',
+    label: 'Amber CRT',
+    colors: ['#080400', '#3d1e00', '#9e5100', '#ffb000', '#ffe082'],
+  },
+];
+
+export const PHOSPHOR_SWATCHES = [
+  { label: 'Fosfor Yeşili', color: '#00ff66' },
+  { label: 'Kehribar CRT', color: '#ffb000' },
+  { label: 'Buz Camgöbeği', color: '#00f0ff' },
+  { label: 'Krem Mürekkep', color: '#141413' },
+] as const;
 
 export const PRESETS: AsciiPreset[] = [
   {
@@ -119,7 +160,7 @@ export const PRESETS: AsciiPreset[] = [
     id: 'classic-phosphor-terminal',
     name: 'Classic Phosphor Terminal',
     description:
-      'Saf siyah CRT zemin, ikonik #00FF66 fosfor yeşili ve dengeli orta seviye optik parıltı.',
+      'Saf siyah CRT zemin, ikonik #00FF66 fosfor yeşili (veya #FFB000 kehribar) ve orta seviye optik parıltı.',
     badge: 'Monokrom CRT',
     previewColors: ['#000000', '#004d1f', '#00b347', '#00ff66'],
     recipe: {

@@ -4,6 +4,7 @@ export type CharsetId =
   | 'minimal'
   | 'binary'
   | 'blocks'
+  | 'braille'
   | 'custom';
 
 export interface CharsetOption {
@@ -22,6 +23,26 @@ export type PresetId =
   | 'lakeside-crt-haze'
   | 'classic-phosphor-terminal'
   | 'high-contrast-editorial';
+
+export type MediaFitMode = 'contain' | 'cover';
+
+export type MediaSourceKind = 'test-pattern' | 'image' | 'video';
+
+export interface MediaAsset {
+  kind: MediaSourceKind;
+  name: string;
+  url?: string;
+  width?: number;
+  height?: number;
+  duration?: number;
+  file?: File;
+}
+
+export interface PalettePreset {
+  id: string;
+  label: string;
+  colors: string[];
+}
 
 export interface AsciiRecipe {
   cols: number;
@@ -86,5 +107,3 @@ export interface EngineMetrics {
   width: number;
   height: number;
 }
-
-export type MediaSourceKind = 'test-pattern' | 'image' | 'video';
