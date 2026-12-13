@@ -1,10 +1,116 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
 @layer base {
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
     margin: 0;
   }
+}
+
+.studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.studio-slider:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.studio-slider:focus {
+  outline: none;
+}
+
+.studio-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    rgba(244, 244, 245, 0.85) 0%,
+    rgba(244, 244, 245, 0.85) var(--slider-pct, 0%),
+    rgba(255, 255, 255, 0.12) var(--slider-pct, 0%),
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+
+.studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fafafa;
+  border: 1px solid rgba(9, 9, 11, 0.65);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  margin-top: -4.5px;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.studio-slider:not(:disabled):hover::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.studio-slider:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+
+.studio-slider::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    to right,
+    rgba(244, 244, 245, 0.85) 0%,
+    rgba(244, 244, 245, 0.85) var(--slider-pct, 0%),
+    rgba(255, 255, 255, 0.12) var(--slider-pct, 0%),
+    rgba(255, 255, 255, 0.12) 100%
+  );
+}
+
+.studio-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #fafafa;
+  border: 1px solid rgba(9, 9, 11, 0.65);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.studio-slider:not(:disabled):hover::-moz-range-thumb {
+  transform: scale(1.12);
+}
+
+.studio-slider:not(:disabled):active::-moz-range-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+
+.studio-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
