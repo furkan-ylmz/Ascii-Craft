@@ -1,97 +1,59 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Redo2, Terminal, Undo2 } from 'lucide-react';
 import { ControlPanel } from './components/ControlPanel';
 import { ExportModal } from './components/ExportModal';
 import { MediaUploader } from './components/MediaUploader';
 import { StudioCanvas } from './components/StudioCanvas';
-import {
-  DEFAULT_PRESET_ID,
-  cloneRecipe,
-  getPresetById,
-} from './engine/presets';
-import type {
-  AsciiRecipe,
-  MediaAsset,
-  MediaFitMode,
-  PresetId,
-  WebcamDeviceInfo,
-} from './engine/types';
+import type { MediaAsset, MediaFitMode } from './engine/types';
+import { useRecipeHistory } from './hooks/useRecipeHistory';
+import { useWebcam } from './hooks/useWebcam';
 
 const TEST_PATTERN_MEDIA: MediaAsset = {
   kind: 'test-pattern',
   name: 'Dahili Test Sahnesi',
 };
 
-const MAX_HISTORY = 40;
-const EDIT_COALESCE_MS = 300;
-
-function mapWebcamError(err: unknown): string {
-  if (err instanceof DOMException) {
-    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-      return 'Kamera erişim izni reddedildi. Tarayıcı adres çubuğundan izin verin.';
-    }
-    if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-      return 'Bağlı bir kamera cihazı bulunamadı.';
-    }
-    if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
-      return 'Kamera şu anda başka bir uygulama tarafından kullanılıyor.';
-    }
-  }
-  return err instanceof Error ? err.message : 'Kamera akışı başlatılamadı.';
-}
-
 export function App() {
-  const [activePresetId, setActivePresetId] = useState<PresetId>(DEFAULT_PRESET_ID);
-  const [recipe, setRecipe] = useState<AsciiRecipe>(() =>
-    cloneRecipe(getPresetById(DEFAULT_PRESET_ID).recipe)
-  );
-  const [past, setPast] = useState<AsciiRecipe[]>([]);
-  const [future, setFuture] = useState<AsciiRecipe[]>([]);
+  const {
+    activePresetId,
+    recipe,
+    isModified,
+    canUndo,
+    canRedo,
+    updateRecipe,
+    selectPreset,
+    resetActivePreset,
+    undo,
+    redo,
+  } = useRecipeHistory();
+
+  const {
+    webcamStream,
+    webcamDevices,
+    isStartingWebcam,
+    webcamError,
+    clearWebcamError,
+    startWebcam,
+    stopWebcamTracks,
+  } = useWebcam();
 
   const [media, setMedia] = useState<MediaAsset>(TEST_PATTERN_MEDIA);
   const [fitMode, setFitMode] = useState<MediaFitMode>('contain');
   const [isPlaying, setIsPlaying] = useState(true);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [snapshotTimeSec, setSnapshotTimeSec] = useState(0);
-
-  const [webcamStream, setWebcamStream] = useState<MediaStream | null>(null);
-  const [webcamDevices, setWebcamDevices] = useState<WebcamDeviceInfo[]>([]);
-  const [isStartingWebcam, setIsStartingWebcam] = useState(false);
-  const [webcamError, setWebcamError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [mirrorWebcam, setMirrorWebcam] = useState(true);
 
   const objectUrlRef = useRef<string | null>(null);
-  const webcamStreamRef = useRef<MediaStream | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const currentTimeRef = useRef(0);
-  const recipeRef = useRef(recipe);
-  const lastEditAtRef = useRef(0);
-
-  recipeRef.current = recipe;
-
-  const isModified = useMemo(() => {
-    const base = getPresetById(activePresetId).recipe;
-    return JSON.stringify(recipe) !== JSON.stringify(base);
-  }, [activePresetId, recipe]);
-
-  const stopWebcamTracks = useCallback(() => {
-    if (webcamStreamRef.current) {
-      webcamStreamRef.current.getTracks().forEach((track) => track.stop());
-      webcamStreamRef.current = null;
-    }
-    setWebcamStream(null);
-  }, []);
 
   useEffect(() => {
     return () => {
       if (objectUrlRef.current) {
         URL.revokeObjectURL(objectUrlRef.current);
         objectUrlRef.current = null;
-      }
-      if (webcamStreamRef.current) {
-        webcamStreamRef.current.getTracks().forEach((track) => track.stop());
-        webcamStreamRef.current = null;
       }
     };
   }, []);
@@ -100,7 +62,7 @@ export function App() {
     (nextMedia: MediaAsset) => {
       if (nextMedia.kind !== 'webcam') {
         stopWebcamTracks();
-        setWebcamError(null);
+        clearWebcamError();
       }
       setUploadError(null);
       if (objectUrlRef.current && objectUrlRef.current !== nextMedia.url) {
@@ -111,7 +73,7 @@ export function App() {
       setMedia(nextMedia);
       setIsPlaying(true);
     },
-    [stopWebcamTracks]
+    [stopWebcamTracks, clearWebcamError]
   );
 
   const handleResetToTestPattern = useCallback(() => {
@@ -120,142 +82,24 @@ export function App() {
 
   const handleStartWebcam = useCallback(
     async (requestedDeviceId?: string) => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setWebcamError(
-          "Tarayıcı WebRTC kamera API'sini desteklemiyor (HTTPS veya localhost gerekir)."
-        );
-        return;
-      }
-
-      setWebcamError(null);
       setUploadError(null);
-      setIsStartingWebcam(true);
-      stopWebcamTracks();
+      const webcamAsset = await startWebcam(requestedDeviceId);
+      if (!webcamAsset) return;
 
-      try {
-        const videoConstraint: MediaTrackConstraints = requestedDeviceId
-          ? {
-              deviceId: { exact: requestedDeviceId },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            }
-          : {
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            };
-
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraint,
-          audio: false,
-        });
-
-        webcamStreamRef.current = stream;
-        setWebcamStream(stream);
-
-        const track = stream.getVideoTracks()[0];
-        const settings = track?.getSettings();
-        const activeDeviceId = settings?.deviceId ?? requestedDeviceId;
-
-        if (navigator.mediaDevices.enumerateDevices) {
-          const allDevices = await navigator.mediaDevices.enumerateDevices();
-          const cameras = allDevices
-            .filter((d) => d.kind === 'videoinput')
-            .map((d, idx) => ({
-              deviceId: d.deviceId,
-              label: d.label || `Kamera ${idx + 1}`,
-            }));
-          setWebcamDevices(cameras);
-        }
-
-        if (objectUrlRef.current) {
-          URL.revokeObjectURL(objectUrlRef.current);
-          objectUrlRef.current = null;
-        }
-
-        setMedia({
-          kind: 'webcam',
-          name: track?.label || 'Canlı Kamera',
-          width: settings?.width,
-          height: settings?.height,
-          deviceId: activeDeviceId,
-        });
-        setIsPlaying(true);
-      } catch (err) {
-        setWebcamError(mapWebcamError(err));
-      } finally {
-        setIsStartingWebcam(false);
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+        objectUrlRef.current = null;
       }
+      currentTimeRef.current = 0;
+      setMedia(webcamAsset);
+      setIsPlaying(true);
     },
-    [stopWebcamTracks]
+    [startWebcam]
   );
 
   const handleStopWebcam = useCallback(() => {
     replaceMedia(TEST_PATTERN_MEDIA);
   }, [replaceMedia]);
-
-  const handleChangeRecipe = useCallback(
-    (updater: (prev: AsciiRecipe) => AsciiRecipe) => {
-      const current = recipeRef.current;
-      const next = updater(current);
-      if (JSON.stringify(next) === JSON.stringify(current)) return;
-
-      const now = performance.now();
-      if (now - lastEditAtRef.current > EDIT_COALESCE_MS) {
-        setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), cloneRecipe(current)]);
-        setFuture([]);
-      }
-      lastEditAtRef.current = now;
-      setRecipe(next);
-    },
-    []
-  );
-
-  const handleSelectPreset = useCallback((id: PresetId) => {
-    const preset = getPresetById(id);
-    const next = cloneRecipe(preset.recipe);
-    const current = recipeRef.current;
-    if (JSON.stringify(next) !== JSON.stringify(current)) {
-      setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), cloneRecipe(current)]);
-      setFuture([]);
-    }
-    lastEditAtRef.current = 0;
-    setActivePresetId(preset.id);
-    setRecipe(next);
-  }, []);
-
-  const handleResetActivePreset = useCallback(() => {
-    const preset = getPresetById(activePresetId);
-    const next = cloneRecipe(preset.recipe);
-    const current = recipeRef.current;
-    if (JSON.stringify(next) !== JSON.stringify(current)) {
-      setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), cloneRecipe(current)]);
-      setFuture([]);
-    }
-    lastEditAtRef.current = 0;
-    setRecipe(next);
-  }, [activePresetId]);
-
-  const handleUndo = useCallback(() => {
-    setPast((prev) => {
-      if (prev.length === 0) return prev;
-      const previous = prev[prev.length - 1];
-      setFuture((f) => [cloneRecipe(recipeRef.current), ...f.slice(0, MAX_HISTORY - 1)]);
-      lastEditAtRef.current = 0;
-      setRecipe(previous);
-      return prev.slice(0, -1);
-    });
-  }, []);
-
-  const handleRedo = useCallback(() => {
-    setFuture((prev) => {
-      if (prev.length === 0) return prev;
-      const next = prev[0];
-      setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), cloneRecipe(recipeRef.current)]);
-      lastEditAtRef.current = 0;
-      setRecipe(next);
-      return prev.slice(1);
-    });
-  }, []);
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => !prev);
@@ -309,19 +153,19 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         if (e.shiftKey) {
-          handleRedo();
+          redo();
         } else {
-          handleUndo();
+          undo();
         }
       } else if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
-        handleRedo();
+        redo();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isExportOpen, media.kind, handleTogglePlay, handleUndo, handleRedo]);
+  }, [isExportOpen, media.kind, handleTogglePlay, undo, redo]);
 
   const externalError = uploadError ?? webcamError;
 
@@ -342,8 +186,8 @@ export function App() {
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={handleUndo}
-                disabled={past.length === 0}
+                onClick={undo}
+                disabled={!canUndo}
                 title="Geri Al (Ctrl+Z)"
                 aria-label="Geri Al"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition hover:border-white/[0.16] hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-35"
@@ -352,8 +196,8 @@ export function App() {
               </button>
               <button
                 type="button"
-                onClick={handleRedo}
-                disabled={future.length === 0}
+                onClick={redo}
+                disabled={!canRedo}
                 title="İleri Al (Ctrl+Y)"
                 aria-label="İleri Al"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition hover:border-white/[0.16] hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-35"
@@ -397,7 +241,7 @@ export function App() {
               externalError={externalError}
               onDismissExternalError={() => {
                 setUploadError(null);
-                setWebcamError(null);
+                clearWebcamError();
               }}
               onTogglePlay={handleTogglePlay}
               onToggleFitMode={handleToggleFitMode}
@@ -415,9 +259,9 @@ export function App() {
               activePresetId={activePresetId}
               recipe={recipe}
               isModified={isModified}
-              onSelectPreset={handleSelectPreset}
-              onChangeRecipe={handleChangeRecipe}
-              onResetPreset={handleResetActivePreset}
+              onSelectPreset={selectPreset}
+              onChangeRecipe={updateRecipe}
+              onResetPreset={resetActivePreset}
             />
           </div>
         </main>
