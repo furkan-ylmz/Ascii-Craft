@@ -100,8 +100,7 @@ export const PRESETS: AsciiPreset[] = [
   {
     id: 'photo-matrix',
     name: 'Photo Matrix',
-    description:
-      'Yüksek benzerlikli gerçek renk, kare hücre matrisi, hücre dolgusu ve detay keskinleştirme.',
+    description: 'Gerçek renk, kare matris ve net detaylar',
     badge: 'True Color',
     previewColors: ['#0d1321', '#3b82f6', '#f97316', '#f8fafc'],
     recipe: {
@@ -142,8 +141,7 @@ export const PRESETS: AsciiPreset[] = [
   {
     id: 'bioluminescent-jellyfish',
     name: 'Bioluminescent Jellyfish',
-    description:
-      'Siyah zemin üzerinde neon mavi, camgöbeği ve magenta palet; aktif Sobel kenar karakterleri ve güçlü additive bloom.',
+    description: 'Neon palet, kenar çizgisi ve parlama',
     badge: 'Neon + Sobel',
     previewColors: ['#02040a', '#0055ff', '#00f0ff', '#ff2a85'],
     recipe: {
@@ -184,8 +182,7 @@ export const PRESETS: AsciiPreset[] = [
   {
     id: 'lakeside-crt-haze',
     name: 'Lakeside CRT Haze',
-    description:
-      'Sıkı ızgara, belirgin 8×8 Bayer dithering, doğal pastel palet ve karakter aralarına sızan yüksek Soft Haze.',
+    description: 'Pastel palet, 8×8 dither ve yumuşak pus',
     badge: '8×8 Bayer + Haze',
     previewColors: ['#131b23', '#3b5d66', '#8ea885', '#e4c79c'],
     recipe: {
@@ -226,8 +223,7 @@ export const PRESETS: AsciiPreset[] = [
   {
     id: 'classic-phosphor-terminal',
     name: 'Classic Phosphor Terminal',
-    description:
-      'Saf siyah CRT zemin, ikonik #00FF66 fosfor yeşili (veya #FFB000 kehribar) ve orta seviye optik parıltı.',
+    description: 'Klasik siyah zemin ve yeşil CRT fosforu',
     badge: 'Monokrom CRT',
     previewColors: ['#000000', '#004d1f', '#00b347', '#00ff66'],
     recipe: {
@@ -260,8 +256,7 @@ export const PRESETS: AsciiPreset[] = [
   {
     id: 'high-contrast-editorial',
     name: 'High-Contrast Editorial',
-    description:
-      'Krem kağıt zemin, koyu mürekkep karakterler, sıfır bloom ve keskin tipografik baskı görünümü.',
+    description: 'Krem kağıt zemin ve koyu baskı kontrastı',
     badge: 'Editorial Print',
     previewColors: ['#f4efe6', '#c5bfb3', '#52504b', '#141413'],
     recipe: {
