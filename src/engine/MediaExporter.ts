@@ -102,12 +102,12 @@ function buildOutputFilename(
   width: number,
   height: number
 ): string {
-  const rawBase = media.name.replace(/\.[^/.]+$/, '').trim() || 'ascii-studio';
+  const rawBase = media.name.replace(/\.[^/.]+$/, '').trim() || 'ascii-craft';
   const safeBase =
     rawBase
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'ascii-studio';
+      .replace(/^-+|-+$/g, '') || 'ascii-craft';
   return `${safeBase}-ascii-${width}x${height}.${ext}`;
 }
 

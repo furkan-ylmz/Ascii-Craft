@@ -138,8 +138,8 @@ The architecture consists of three primary subsystems:
 ## Installation & Usage
 
 ```bash
-git clone https://github.com/furkan-ylmz/Ascii-Studio.git
-cd Ascii-Studio
+git clone https://github.com/furkan-ylmz/Ascii-Craft.git
+cd Ascii-Craft
 npm install
 npm run dev
 ```
@@ -278,8 +278,8 @@ Mimari üç temel alt sistemden oluşur:
 ## Kurulum ve Kullanım
 
 ```bash
-git clone https://github.com/furkan-ylmz/Ascii-Studio.git
-cd Ascii-Studio
+git clone https://github.com/furkan-ylmz/Ascii-Craft.git
+cd Ascii-Craft
 npm install
 npm run dev
 ```

@@ -178,7 +178,7 @@ export function App() {
               <Terminal className="h-3.5 w-3.5" />
             </div>
             <h1 className="text-sm font-medium tracking-tight text-zinc-100">
-              ASCII Studio
+              ASCII Motion Studio
             </h1>
           </div>
 
