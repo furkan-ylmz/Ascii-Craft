@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import {
   AlertTriangle,
+  Eye,
   FlipHorizontal2,
   Maximize2,
   Minimize2,
   Pause,
   Play,
+  RotateCcw,
   Upload,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { WebGLAsciiEngine } from '../engine/WebGLAsciiEngine';
 import type {
@@ -16,6 +19,7 @@ import type {
   EngineMetrics,
   MediaAsset,
   MediaFitMode,
+  WebcamDeviceInfo,
 } from '../engine/types';
 import { createMediaAssetFromFile } from '../utils/media';
 
@@ -67,12 +71,17 @@ interface StudioCanvasProps {
   recipe: AsciiRecipe;
   media: MediaAsset;
   webcamStream: MediaStream | null;
+  webcamDevices: WebcamDeviceInfo[];
   mirrorWebcam: boolean;
   fitMode: MediaFitMode;
   isPlaying: boolean;
+  externalError?: string | null;
+  onDismissExternalError?: () => void;
   onTogglePlay: () => void;
   onToggleFitMode: () => void;
   onToggleMirrorWebcam: () => void;
+  onSelectWebcamDevice: (deviceId: string) => void;
+  onResetToTestPattern: () => void;
   onSelectMedia: (asset: MediaAsset) => void;
   onMetricsChange?: (metrics: EngineMetrics) => void;
   onTimeChange?: (timeSec: number) => void;
@@ -83,12 +92,17 @@ export function StudioCanvas({
   recipe,
   media,
   webcamStream,
+  webcamDevices,
   mirrorWebcam,
   fitMode,
   isPlaying,
+  externalError,
+  onDismissExternalError,
   onTogglePlay,
   onToggleFitMode,
   onToggleMirrorWebcam,
+  onSelectWebcamDevice,
+  onResetToTestPattern,
   onSelectMedia,
   onMetricsChange,
   onTimeChange,
@@ -113,6 +127,7 @@ export function StudioCanvas({
   const [dropError, setDropError] = useState<string | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(false);
   const [videoTime, setVideoTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [metrics, setMetrics] = useState<EngineMetrics>({
@@ -130,6 +145,10 @@ export function StudioCanvas({
   fitModeRef.current = fitMode;
   mirrorWebcamRef.current = mirrorWebcam;
   onTimeChangeRef.current = onTimeChange;
+
+  useEffect(() => {
+    setShowOriginal(false);
+  }, [media.kind, media.url]);
 
   useEffect(() => {
     onLiveVideoRef?.(videoRef.current);
@@ -464,34 +483,64 @@ export function StudioCanvas({
   };
 
   const showTransportPlay = media.kind !== 'image';
+  const toastError = dropError ?? externalError ?? null;
+  const videoSafeMax = Math.max(videoDuration, 0.01);
+  const videoPct = Math.min(100, Math.max(0, (videoTime / videoSafeMax) * 100));
+  const fitClass = fitMode === 'cover' ? 'object-cover' : 'object-contain';
+  const showOriginalVideo =
+    showOriginal && (media.kind === 'video' || media.kind === 'webcam');
+
+  const dismissToast = () => {
+    setDropError(null);
+    onDismissExternalError?.();
+  };
 
   return (
     <div
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={(e) => void handleDrop(e)}
-      className="relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-zinc-800/80 bg-zinc-950 shadow-2xl"
+      className="relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0B0D]"
     >
-      <video
-        ref={videoRef}
-        className="hidden"
-        playsInline
-        loop
-        muted={isMuted}
-        crossOrigin="anonymous"
-      />
-
-      <div ref={containerRef} className="relative flex-1 overflow-hidden">
+      <div
+        ref={containerRef}
+        className="relative min-h-[340px] flex-1 overflow-hidden lg:min-h-0"
+      >
         <canvas
           ref={canvasRef}
           className="block h-full w-full"
           aria-label="ASCII Motion Studio WebGL2 Önizleme Tuvali"
         />
 
+        <video
+          ref={videoRef}
+          playsInline
+          loop
+          muted={isMuted}
+          crossOrigin="anonymous"
+          className={`pointer-events-none absolute inset-0 h-full w-full bg-[#0B0B0D] transition-opacity duration-150 ${fitClass} ${
+            media.kind === 'webcam' && mirrorWebcam ? '-scale-x-100' : ''
+          } ${showOriginalVideo ? 'opacity-100' : 'opacity-0'}`}
+        />
+
+        {showOriginal && media.kind === 'image' && media.url && (
+          <img
+            src={media.url}
+            alt={media.name}
+            className={`pointer-events-none absolute inset-0 h-full w-full bg-[#0B0B0D] ${fitClass}`}
+          />
+        )}
+
+        {showOriginal && media.kind !== 'test-pattern' && (
+          <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-white/15 bg-black/70 px-2 py-0.5 text-[11px] font-medium text-zinc-200 backdrop-blur-sm">
+            Orijinal Görünüm
+          </div>
+        )}
+
         {isDraggingOver && (
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-cyan-400 bg-zinc-950/80 backdrop-blur-sm">
-            <Upload className="h-10 w-10 text-cyan-400" />
-            <p className="text-sm font-medium text-cyan-100">
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 border-2 border-dashed border-white/30 bg-[#070709]/85 backdrop-blur-sm">
+            <Upload className="h-8 w-8 text-zinc-200" />
+            <p className="text-sm font-medium text-zinc-100">
               Medyayı Yüklemek İçin Bırakın
             </p>
             <p className="text-xs text-zinc-400">
@@ -500,53 +549,59 @@ export function StudioCanvas({
           </div>
         )}
 
-        {dropError && (
-          <div className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-rose-500/40 bg-zinc-950/95 px-3 py-1.5 text-xs text-rose-300 shadow-lg">
-            <span>{dropError}</span>
+        {toastError && (
+          <div className="absolute top-3 left-1/2 z-20 flex max-w-[90%] -translate-x-1/2 items-center gap-2 rounded-lg border border-rose-500/35 bg-[#111114]/95 px-3 py-1.5 text-xs text-rose-200 shadow-lg backdrop-blur-sm">
+            <span className="truncate">{toastError}</span>
             <button
               type="button"
-              onClick={() => setDropError(null)}
-              className="text-zinc-400 hover:text-zinc-200"
+              onClick={dismissToast}
+              aria-label="Hatayı kapat"
+              className="text-zinc-400 transition hover:text-zinc-100"
             >
-              ×
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
 
         {errorMessage && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-zinc-950/95 p-6 text-center">
-            <AlertTriangle className="h-10 w-10 text-amber-400" />
-            <p className="text-base font-medium text-zinc-100">WebGL2 Başlatılamadı</p>
-            <p className="max-w-md text-sm text-zinc-400">{errorMessage}</p>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0B0B0D]/95 p-6 text-center">
+            <AlertTriangle className="h-9 w-9 text-amber-400" />
+            <p className="text-sm font-medium text-zinc-100">
+              WebGL2 Başlatılamadı
+            </p>
+            <p className="max-w-md text-xs text-zinc-400">{errorMessage}</p>
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 bg-zinc-900/85 px-4 py-2.5 text-xs backdrop-blur-md">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-white/[0.06] bg-[#0F0F12] px-3.5 py-2.5 text-xs">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           {showTransportPlay && (
             <button
               type="button"
               onClick={onTogglePlay}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-800/90 px-3 py-1.5 font-medium text-zinc-100 transition hover:border-cyan-500/60 hover:bg-zinc-800"
+              title={
+                isPlaying
+                  ? media.kind === 'webcam'
+                    ? 'Dondur'
+                    : 'Duraklat (Space)'
+                  : media.kind === 'webcam'
+                    ? 'Sürdür'
+                    : 'Oynat (Space)'
+              }
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.09] bg-white/[0.04] text-zinc-100 transition hover:border-white/[0.2] hover:bg-white/[0.08]"
             >
               {isPlaying ? (
-                <>
-                  <Pause className="h-3.5 w-3.5 text-cyan-400" />
-                  <span>{media.kind === 'webcam' ? 'Dondur' : 'Duraklat'}</span>
-                </>
+                <Pause className="h-3.5 w-3.5" />
               ) : (
-                <>
-                  <Play className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>{media.kind === 'webcam' ? 'Sürdür' : 'Oynat'}</span>
-                </>
+                <Play className="h-3.5 w-3.5" />
               )}
             </button>
           )}
 
           {media.kind === 'webcam' && (
             <>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] font-medium text-rose-300">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 font-mono text-[10px] font-medium text-rose-300">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
                 CANLI
               </span>
@@ -555,15 +610,30 @@ export function StudioCanvas({
                 type="button"
                 onClick={onToggleMirrorWebcam}
                 title="Yatay ayna görünümünü aç/kapat"
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium transition ${
                   mirrorWebcam
-                    ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-100'
-                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700'
+                    ? 'border-white/25 bg-white/[0.1] text-zinc-100'
+                    : 'border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200'
                 }`}
               >
                 <FlipHorizontal2 className="h-3 w-3" />
                 <span>Ayna</span>
               </button>
+
+              {webcamDevices.length > 1 && (
+                <select
+                  value={media.deviceId ?? ''}
+                  onChange={(e) => onSelectWebcamDevice(e.target.value)}
+                  aria-label="Kamera cihazı seç"
+                  className="h-7 max-w-[140px] rounded-lg border border-white/[0.08] bg-[#0B0B0D] px-2 text-[11px] text-zinc-200 outline-none focus:border-white/25"
+                >
+                  {webcamDevices.map((dev) => (
+                    <option key={dev.deviceId} value={dev.deviceId}>
+                      {dev.label}
+                    </option>
+                  ))}
+                </select>
+              )}
             </>
           )}
 
@@ -573,79 +643,99 @@ export function StudioCanvas({
                 type="button"
                 onClick={() => setIsMuted((prev) => !prev)}
                 title={isMuted ? 'Sesi Aç' : 'Sesi Kapat'}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-700/80 bg-zinc-800/80 text-zinc-300 transition hover:border-cyan-500/50 hover:text-zinc-100"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition hover:border-white/[0.18] hover:text-zinc-100"
               >
                 {isMuted ? (
-                  <VolumeX className="h-3.5 w-3.5 text-zinc-400" />
+                  <VolumeX className="h-3.5 w-3.5 text-zinc-500" />
                 ) : (
-                  <Volume2 className="h-3.5 w-3.5 text-cyan-400" />
+                  <Volume2 className="h-3.5 w-3.5 text-zinc-200" />
                 )}
               </button>
 
-              <div className="flex min-w-[140px] max-w-xs flex-1 items-center gap-2">
-                <span className="font-mono text-[11px] text-zinc-400">
-                  {formatSeconds(videoTime)}
-                </span>
+              <div className="flex min-w-[130px] max-w-[220px] flex-1 items-center gap-2">
                 <input
                   type="range"
                   min={0}
-                  max={Math.max(videoDuration, 0.01)}
+                  max={videoSafeMax}
                   step={0.01}
-                  value={Math.min(videoTime, Math.max(videoDuration, 0.01))}
+                  value={Math.min(videoTime, videoSafeMax)}
                   onChange={(e) => handleSeek(Number(e.target.value))}
                   aria-label="Video zaman çubuğu"
-                  className="w-full accent-cyan-400"
+                  style={{ '--slider-pct': `${videoPct}%` } as CSSProperties}
+                  className="studio-slider"
                 />
-                <span className="font-mono text-[11px] text-zinc-500">
-                  {formatSeconds(videoDuration)}
+                <span className="shrink-0 font-mono text-[10px] tabular-nums text-zinc-400">
+                  {formatSeconds(videoTime)} / {formatSeconds(videoDuration)}
                 </span>
               </div>
             </>
           )}
 
-          {media.kind !== 'test-pattern' ? (
-            <button
-              type="button"
-              onClick={onToggleFitMode}
-              title={
-                fitMode === 'contain'
-                  ? 'Tam kareyi sığdır (Contain)'
-                  : 'Tuvali doldur (Cover)'
-              }
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/70 px-2.5 py-1.5 font-mono text-[11px] text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className="max-w-[140px] truncate text-[11px] text-zinc-400"
+              title={media.name}
             >
-              {fitMode === 'contain' ? (
-                <>
-                  <Minimize2 className="h-3 w-3 text-cyan-400" />
-                  <span>Contain</span>
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="h-3 w-3 text-cyan-400" />
-                  <span>Cover</span>
-                </>
-              )}
-            </button>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-950/70 px-2.5 py-1 font-mono text-[11px] text-zinc-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Dahili WebGL2 Test Sahnesi
+              {media.name}
             </span>
-          )}
+            {media.kind !== 'test-pattern' && (
+              <button
+                type="button"
+                onClick={onResetToTestPattern}
+                title="Dahili test sahnesine dön"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-1.5 text-[10px] text-zinc-400 transition hover:border-white/[0.16] hover:text-zinc-200"
+              >
+                <RotateCcw className="h-2.5 w-2.5" />
+                <span>Test</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-zinc-300">
-          <span className="rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-1">
-            {metrics.fps} FPS
-          </span>
-          <span className="rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-zinc-400">
-            {metrics.frameTimeMs.toFixed(2)} ms
-          </span>
-          <span className="rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-cyan-300">
-            {metrics.cols} × {metrics.rows} ızgara
-          </span>
-          <span className="hidden rounded-md border border-zinc-800 bg-zinc-950/70 px-2 py-1 text-zinc-400 sm:inline-block">
-            {metrics.width} × {metrics.height} px
+        <div className="flex items-center gap-2">
+          {media.kind !== 'test-pattern' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowOriginal((prev) => !prev)}
+                title="Orijinal medyayı göster/gizle"
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium transition ${
+                  showOriginal
+                    ? 'border-white/25 bg-white/[0.12] text-zinc-100'
+                    : 'border-white/[0.08] bg-white/[0.02] text-zinc-400 hover:border-white/[0.16] hover:text-zinc-200'
+                }`}
+              >
+                <Eye className="h-3 w-3" />
+                <span>Orijinal</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleFitMode}
+                title={
+                  fitMode === 'contain'
+                    ? 'Tam kareyi sığdır (Contain)'
+                    : 'Tuvali doldur (Cover)'
+                }
+                className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2 text-[11px] font-medium text-zinc-300 transition hover:border-white/[0.16] hover:text-zinc-100"
+              >
+                {fitMode === 'contain' ? (
+                  <>
+                    <Minimize2 className="h-3 w-3 text-zinc-400" />
+                    <span>Sığdır</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="h-3 w-3 text-zinc-400" />
+                    <span>Doldur</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+
+          <span className="hidden font-mono text-[11px] tabular-nums text-zinc-500 sm:inline">
+            {metrics.cols}×{metrics.rows} · {metrics.fps} fps
           </span>
         </div>
       </div>

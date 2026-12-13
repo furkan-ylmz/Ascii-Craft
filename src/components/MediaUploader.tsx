@@ -1,51 +1,37 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
-import {
-  Camera,
-  CameraOff,
-  Film,
-  Image as ImageIcon,
-  RotateCcw,
-  Sparkles,
-  Upload,
-} from 'lucide-react';
-import type { MediaAsset, WebcamDeviceInfo } from '../engine/types';
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Camera, CameraOff, Loader2, Upload } from 'lucide-react';
+import type { MediaAsset } from '../engine/types';
 import { ACCEPTED_MEDIA_INPUT, createMediaAssetFromFile } from '../utils/media';
 
 interface MediaUploaderProps {
   media: MediaAsset;
-  webcamDevices: WebcamDeviceInfo[];
   isStartingWebcam: boolean;
-  webcamError: string | null;
   onSelectMedia: (asset: MediaAsset) => void;
-  onResetToTestPattern: () => void;
-  onStartWebcam: (deviceId?: string) => void;
+  onError: (msg: string | null) => void;
+  onStartWebcam: () => void;
   onStopWebcam: () => void;
 }
 
 export function MediaUploader({
   media,
-  webcamDevices,
   isStartingWebcam,
-  webcamError,
   onSelectMedia,
-  onResetToTestPattern,
+  onError,
   onStartWebcam,
   onStopWebcam,
 }: MediaUploaderProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
-    setErrorMsg(null);
+    onError(null);
     setIsLoading(true);
     try {
       const asset = await createMediaAssetFromFile(file);
       onSelectMedia(asset);
     } catch (err) {
-      setErrorMsg(
+      onError(
         err instanceof Error ? err.message : 'Medya yüklenirken hata oluştu.'
       );
     } finally {
@@ -59,155 +45,58 @@ export function MediaUploader({
     e.target.value = '';
   };
 
-  const handleDragOver = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-  };
-
-  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    void handleFile(file);
-  };
-
   const isWebcamActive = media.kind === 'webcam';
-  const displayedError = errorMsg ?? webcamError;
 
   return (
-    <div className="space-y-2">
-      <div
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            inputRef.current?.click();
-          }
-        }}
-        className={`group cursor-pointer rounded-xl border border-dashed p-3 transition ${
-          isDragging
-            ? 'border-cyan-400 bg-cyan-500/10'
-            : 'border-zinc-700/80 bg-zinc-950/70 hover:border-cyan-500/50 hover:bg-zinc-900/80'
-        }`}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          accept={ACCEPTED_MEDIA_INPUT}
-          onChange={handleInputChange}
-          className="hidden"
-          aria-label="Fotoğraf veya video dosyası seç"
-        />
+    <div className="flex items-center gap-2">
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ACCEPTED_MEDIA_INPUT}
+        onChange={handleInputChange}
+        className="hidden"
+        aria-label="Fotoğraf veya video dosyası seç"
+      />
 
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 text-cyan-400 transition group-hover:border-cyan-500/40">
-            <Upload className="h-4 w-4" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-zinc-200">
-              {isLoading ? 'Medya hazırlanıyor...' : 'Fotoğraf veya Video Yükle'}
-            </p>
-            <p className="truncate text-[10px] text-zinc-500">
-              Sürükle-bırak: PNG, JPG, WebP · MP4, WebM, MOV
-            </p>
-          </div>
-        </div>
-      </div>
+      <button
+        type="button"
+        disabled={isLoading}
+        onClick={() => inputRef.current?.click()}
+        title="Fotoğraf veya video yükle (PNG, JPG, WebP, MP4, WebM, MOV)"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.09] bg-white/[0.03] px-3 text-xs font-medium text-zinc-200 transition hover:border-white/[0.18] hover:bg-white/[0.07] disabled:cursor-wait disabled:opacity-60"
+      >
+        {isLoading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" />
+        ) : (
+          <Upload className="h-3.5 w-3.5 text-zinc-400" />
+        )}
+        <span>{isLoading ? 'Yükleniyor...' : 'Yükle'}</span>
+      </button>
 
       <button
         type="button"
         disabled={isStartingWebcam}
         onClick={() => (isWebcamActive ? onStopWebcam() : onStartWebcam())}
-        className={`flex w-full items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+        title={isWebcamActive ? 'Canlı kamerayı kapat' : 'Canlı kamerayı başlat'}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition disabled:cursor-wait disabled:opacity-60 ${
           isWebcamActive
-            ? 'border-rose-500/40 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
-            : 'border-zinc-800 bg-zinc-950/80 text-zinc-200 hover:border-cyan-500/50 hover:text-cyan-100'
+            ? 'border-rose-500/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
+            : 'border-white/[0.09] bg-white/[0.03] text-zinc-200 hover:border-white/[0.18] hover:bg-white/[0.07]'
         }`}
       >
         {isWebcamActive ? (
           <>
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
             <CameraOff className="h-3.5 w-3.5 text-rose-300" />
-            <span>Kamerayı Durdur</span>
+            <span>Kamerayı Kapat</span>
           </>
         ) : (
           <>
-            <Camera className="h-3.5 w-3.5 text-cyan-400" />
-            <span>
-              {isStartingWebcam
-                ? 'Kamera Bağlanıyor...'
-                : 'Canlı Kamera (Webcam)'}
-            </span>
+            <Camera className="h-3.5 w-3.5 text-zinc-400" />
+            <span>{isStartingWebcam ? 'Bağlanıyor...' : 'Kamera'}</span>
           </>
         )}
       </button>
-
-      {isWebcamActive && webcamDevices.length > 1 && (
-        <select
-          value={media.deviceId ?? ''}
-          onChange={(e) => onStartWebcam(e.target.value)}
-          aria-label="Kamera cihazı seç"
-          className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-cyan-500/60"
-        >
-          {webcamDevices.map((dev) => (
-            <option key={dev.deviceId} value={dev.deviceId}>
-              {dev.label}
-            </option>
-          ))}
-        </select>
-      )}
-
-      <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-2.5 py-1.5 text-[11px]">
-        <div className="flex min-w-0 items-center gap-2">
-          {media.kind === 'webcam' ? (
-            <Camera className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-          ) : media.kind === 'video' ? (
-            <Film className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
-          ) : media.kind === 'image' ? (
-            <ImageIcon className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
-          ) : (
-            <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-400" />
-          )}
-          <span className="truncate font-medium text-zinc-200" title={media.name}>
-            {media.name}
-          </span>
-          {media.width && media.height ? (
-            <span className="shrink-0 font-mono text-[10px] text-zinc-500">
-              {media.width}×{media.height}
-            </span>
-          ) : null}
-        </div>
-
-        {media.kind !== 'test-pattern' && (
-          <button
-            type="button"
-            onClick={onResetToTestPattern}
-            title="Dahili test sahnesine dön"
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[10px] text-zinc-300 transition hover:border-zinc-700 hover:text-zinc-100"
-          >
-            <RotateCcw className="h-3 w-3" />
-            <span>Test</span>
-          </button>
-        )}
-      </div>
-
-      {displayedError && (
-        <p className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] text-rose-300">
-          {displayedError}
-        </p>
-      )}
     </div>
   );
 }

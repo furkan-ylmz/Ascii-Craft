@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Terminal } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Redo2, Terminal, Undo2 } from 'lucide-react';
 import { ControlPanel } from './components/ControlPanel';
 import { ExportModal } from './components/ExportModal';
+import { MediaUploader } from './components/MediaUploader';
 import { StudioCanvas } from './components/StudioCanvas';
 import {
   DEFAULT_PRESET_ID,
-  PRESETS,
   cloneRecipe,
   getPresetById,
 } from './engine/presets';
@@ -19,8 +19,11 @@ import type {
 
 const TEST_PATTERN_MEDIA: MediaAsset = {
   kind: 'test-pattern',
-  name: 'Dahili WebGL2 Test Sahnesi',
+  name: 'Dahili Test Sahnesi',
 };
+
+const MAX_HISTORY = 40;
+const EDIT_COALESCE_MS = 300;
 
 function mapWebcamError(err: unknown): string {
   if (err instanceof DOMException) {
@@ -42,6 +45,9 @@ export function App() {
   const [recipe, setRecipe] = useState<AsciiRecipe>(() =>
     cloneRecipe(getPresetById(DEFAULT_PRESET_ID).recipe)
   );
+  const [past, setPast] = useState<AsciiRecipe[]>([]);
+  const [future, setFuture] = useState<AsciiRecipe[]>([]);
+
   const [media, setMedia] = useState<MediaAsset>(TEST_PATTERN_MEDIA);
   const [fitMode, setFitMode] = useState<MediaFitMode>('contain');
   const [isPlaying, setIsPlaying] = useState(true);
@@ -52,12 +58,22 @@ export function App() {
   const [webcamDevices, setWebcamDevices] = useState<WebcamDeviceInfo[]>([]);
   const [isStartingWebcam, setIsStartingWebcam] = useState(false);
   const [webcamError, setWebcamError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [mirrorWebcam, setMirrorWebcam] = useState(true);
 
   const objectUrlRef = useRef<string | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const currentTimeRef = useRef(0);
+  const recipeRef = useRef(recipe);
+  const lastEditAtRef = useRef(0);
+
+  recipeRef.current = recipe;
+
+  const isModified = useMemo(() => {
+    const base = getPresetById(activePresetId).recipe;
+    return JSON.stringify(recipe) !== JSON.stringify(base);
+  }, [activePresetId, recipe]);
 
   const stopWebcamTracks = useCallback(() => {
     if (webcamStreamRef.current) {
@@ -86,6 +102,7 @@ export function App() {
         stopWebcamTracks();
         setWebcamError(null);
       }
+      setUploadError(null);
       if (objectUrlRef.current && objectUrlRef.current !== nextMedia.url) {
         URL.revokeObjectURL(objectUrlRef.current);
       }
@@ -105,12 +122,13 @@ export function App() {
     async (requestedDeviceId?: string) => {
       if (!navigator.mediaDevices?.getUserMedia) {
         setWebcamError(
-          'Tarayıcı WebRTC kamera API\'sini desteklemiyor (HTTPS veya localhost gerekir).'
+          "Tarayıcı WebRTC kamera API'sini desteklemiyor (HTTPS veya localhost gerekir)."
         );
         return;
       }
 
       setWebcamError(null);
+      setUploadError(null);
       setIsStartingWebcam(true);
       stopWebcamTracks();
 
@@ -175,16 +193,69 @@ export function App() {
     replaceMedia(TEST_PATTERN_MEDIA);
   }, [replaceMedia]);
 
+  const handleChangeRecipe = useCallback(
+    (updater: (prev: AsciiRecipe) => AsciiRecipe) => {
+      const current = recipeRef.current;
+      const next = updater(current);
+      if (JSON.stringify(next) === JSON.stringify(current)) return;
+
+      const now = performance.now();
+      if (now - lastEditAtRef.current > EDIT_COALESCE_MS) {
+        setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), cloneRecipe(current)]);
+        setFuture([]);
+      }
+      lastEditAtRef.current = now;
+      setRecipe(next);
+    },
+    []
+  );
+
   const handleSelectPreset = useCallback((id: PresetId) => {
     const preset = getPresetById(id);
+    const next = cloneRecipe(preset.recipe);
+    const current = recipeRef.current;
+    if (JSON.stringify(next) !== JSON.stringify(current)) {
+      setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), cloneRecipe(current)]);
+      setFuture([]);
+    }
+    lastEditAtRef.current = 0;
     setActivePresetId(preset.id);
-    setRecipe(cloneRecipe(preset.recipe));
+    setRecipe(next);
   }, []);
 
   const handleResetActivePreset = useCallback(() => {
     const preset = getPresetById(activePresetId);
-    setRecipe(cloneRecipe(preset.recipe));
+    const next = cloneRecipe(preset.recipe);
+    const current = recipeRef.current;
+    if (JSON.stringify(next) !== JSON.stringify(current)) {
+      setPast((prev) => [...prev.slice(-(MAX_HISTORY - 1)), cloneRecipe(current)]);
+      setFuture([]);
+    }
+    lastEditAtRef.current = 0;
+    setRecipe(next);
   }, [activePresetId]);
+
+  const handleUndo = useCallback(() => {
+    setPast((prev) => {
+      if (prev.length === 0) return prev;
+      const previous = prev[prev.length - 1];
+      setFuture((f) => [cloneRecipe(recipeRef.current), ...f.slice(0, MAX_HISTORY - 1)]);
+      lastEditAtRef.current = 0;
+      setRecipe(previous);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setFuture((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev[0];
+      setPast((p) => [...p.slice(-(MAX_HISTORY - 1)), cloneRecipe(recipeRef.current)]);
+      lastEditAtRef.current = 0;
+      setRecipe(next);
+      return prev.slice(1);
+    });
+  }, []);
 
   const handleTogglePlay = useCallback(() => {
     setIsPlaying((prev) => !prev);
@@ -214,100 +285,143 @@ export function App() {
     setIsExportOpen(true);
   }, [media.kind]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isExportOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.code === 'Space' && media.kind !== 'image') {
+        e.preventDefault();
+        handleTogglePlay();
+        return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+      } else if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isExportOpen, media.kind, handleTogglePlay, handleUndo, handleRedo]);
+
+  const externalError = uploadError ?? webcamError;
+
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 bg-zinc-950/90 px-5 py-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-            <Terminal className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-semibold tracking-tight text-zinc-100 sm:text-base">
-                ASCII Motion Studio
-              </h1>
-              <span className="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-cyan-300">
-                WebGL2 · 5-Pass
-              </span>
+    <div className="flex min-h-screen w-full flex-col items-center justify-center bg-[#070709] px-4 py-5 text-zinc-100 sm:px-8 sm:py-7 lg:px-12 lg:py-8">
+      <div className="flex w-full max-w-[1240px] flex-col gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.1] bg-white/[0.04] text-zinc-100">
+              <Terminal className="h-3.5 w-3.5" />
             </div>
-            <p className="text-xs text-zinc-400">
-              Gerçek zamanlı fotoğraf, video ve canlı kamera ASCII sanat stüdyosu
-            </p>
+            <h1 className="text-sm font-medium tracking-tight text-zinc-100">
+              ASCII Studio
+            </h1>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {PRESETS.map((preset) => {
-            const isActive = preset.id === activePresetId;
-            return (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
               <button
-                key={preset.id}
                 type="button"
-                onClick={() => handleSelectPreset(preset.id)}
-                title={preset.description}
-                className={`group inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                  isActive
-                    ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100 shadow-sm shadow-cyan-500/10'
-                    : 'border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900'
-                }`}
+                onClick={handleUndo}
+                disabled={past.length === 0}
+                title="Geri Al (Ctrl+Z)"
+                aria-label="Geri Al"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition hover:border-white/[0.16] hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-35"
               >
-                <span className="flex -space-x-1">
-                  {preset.previewColors.map((hex) => (
-                    <span
-                      key={hex}
-                      className="h-2.5 w-2.5 rounded-full ring-1 ring-zinc-950"
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
-                </span>
-                <span>{preset.name}</span>
+                <Undo2 className="h-3.5 w-3.5" />
               </button>
-            );
-          })}
+              <button
+                type="button"
+                onClick={handleRedo}
+                disabled={future.length === 0}
+                title="İleri Al (Ctrl+Y)"
+                aria-label="İleri Al"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-zinc-300 transition hover:border-white/[0.16] hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
 
-          <button
-            type="button"
-            onClick={handleOpenExport}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-cyan-500/20 px-3.5 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/30"
-          >
-            <Download className="h-3.5 w-3.5 text-cyan-300" />
-            <span>Dışa Aktar</span>
-          </button>
-        </div>
-      </header>
+            <div className="h-4 w-px bg-white/[0.08]" aria-hidden="true" />
 
-      <main className="flex min-h-0 flex-1 flex-col gap-4 p-4 lg:flex-row">
-        <section className="min-h-0 flex-1">
-          <StudioCanvas
-            recipe={recipe}
-            media={media}
-            webcamStream={webcamStream}
-            mirrorWebcam={mirrorWebcam}
-            fitMode={fitMode}
-            isPlaying={isPlaying}
-            onTogglePlay={handleTogglePlay}
-            onToggleFitMode={handleToggleFitMode}
-            onToggleMirrorWebcam={handleToggleMirrorWebcam}
-            onSelectMedia={replaceMedia}
-            onTimeChange={handleTimeChange}
-            onLiveVideoRef={handleLiveVideoRef}
-          />
-        </section>
+            <MediaUploader
+              media={media}
+              isStartingWebcam={isStartingWebcam}
+              onSelectMedia={replaceMedia}
+              onError={setUploadError}
+              onStartWebcam={() => void handleStartWebcam()}
+              onStopWebcam={handleStopWebcam}
+            />
 
-        <ControlPanel
-          recipe={recipe}
-          media={media}
-          webcamDevices={webcamDevices}
-          isStartingWebcam={isStartingWebcam}
-          webcamError={webcamError}
-          onChangeRecipe={setRecipe}
-          onResetPreset={handleResetActivePreset}
-          onSelectMedia={replaceMedia}
-          onResetToTestPattern={handleResetToTestPattern}
-          onStartWebcam={(deviceId) => void handleStartWebcam(deviceId)}
-          onStopWebcam={handleStopWebcam}
-        />
-      </main>
+            <button
+              type="button"
+              onClick={handleOpenExport}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-100 px-3 text-xs font-semibold text-zinc-950 transition hover:bg-white"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Dışa Aktar</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex flex-col gap-4 lg:h-[min(740px,calc(100vh-132px))] lg:min-h-[540px] lg:flex-row">
+          <section className="flex min-w-0 flex-1">
+            <StudioCanvas
+              recipe={recipe}
+              media={media}
+              webcamStream={webcamStream}
+              webcamDevices={webcamDevices}
+              mirrorWebcam={mirrorWebcam}
+              fitMode={fitMode}
+              isPlaying={isPlaying}
+              externalError={externalError}
+              onDismissExternalError={() => {
+                setUploadError(null);
+                setWebcamError(null);
+              }}
+              onTogglePlay={handleTogglePlay}
+              onToggleFitMode={handleToggleFitMode}
+              onToggleMirrorWebcam={handleToggleMirrorWebcam}
+              onSelectWebcamDevice={(deviceId) => void handleStartWebcam(deviceId)}
+              onResetToTestPattern={handleResetToTestPattern}
+              onSelectMedia={replaceMedia}
+              onTimeChange={handleTimeChange}
+              onLiveVideoRef={handleLiveVideoRef}
+            />
+          </section>
+
+          <div className="flex w-full shrink-0 lg:w-[344px]">
+            <ControlPanel
+              activePresetId={activePresetId}
+              recipe={recipe}
+              isModified={isModified}
+              onSelectPreset={handleSelectPreset}
+              onChangeRecipe={handleChangeRecipe}
+              onResetPreset={handleResetActivePreset}
+            />
+          </div>
+        </main>
+      </div>
 
       <ExportModal
         isOpen={isExportOpen}
