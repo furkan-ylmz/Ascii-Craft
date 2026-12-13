@@ -90,6 +90,7 @@ export class WebGLAsciiEngine {
 
   private recipe: AsciiRecipe;
   private atlasData: FontAtlasData;
+  private readonly atlasFontSize: number;
 
   private lastTimestamp = 0;
   private fpsAccumulatorTime = 0;
@@ -99,7 +100,12 @@ export class WebGLAsciiEngine {
 
   private disposed = false;
 
-  constructor(canvas: HTMLCanvasElement, initialRecipe: AsciiRecipe) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    initialRecipe: AsciiRecipe,
+    options?: { fontSize?: number }
+  ) {
+    this.atlasFontSize = options?.fontSize ?? 48;
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', {
       alpha: false,
@@ -177,6 +183,7 @@ export class WebGLAsciiEngine {
       fontFamily: this.recipe.fontFamily,
       fontWeight: this.recipe.fontWeight,
       cellAspect: this.recipe.cellAspect,
+      fontSize: this.atlasFontSize,
     });
 
     this.resize(Math.max(canvas.width, 320), Math.max(canvas.height, 240));
@@ -362,6 +369,7 @@ export class WebGLAsciiEngine {
       fontFamily: this.recipe.fontFamily,
       fontWeight: this.recipe.fontWeight,
       cellAspect: this.recipe.cellAspect,
+      fontSize: this.atlasFontSize,
     });
   }
 

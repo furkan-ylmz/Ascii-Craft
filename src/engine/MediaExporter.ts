@@ -2,7 +2,9 @@ import { ArrayBufferTarget as Mp4ArrayBufferTarget, Muxer as Mp4Muxer } from 'mp
 import { ArrayBufferTarget as WebmArrayBufferTarget, Muxer as WebmMuxer } from 'webm-muxer';
 import { EXPORT_RESOLUTIONS } from './presets';
 import type {
+  ExportFormat,
   ExportJobInput,
+  ExportQualityId,
   ExportResolutionId,
   ExportResult,
   MediaAsset,
@@ -18,30 +20,95 @@ function makeEven(value: number): number {
   return Math.max(2, Math.round(value / 2) * 2);
 }
 
-/** Resolve pixel dimensions for an export resolution preset, ensuring even dimensions for video codecs. */
+/** Resolve pixel dimensions for an export resolution & quality tier, ensuring even dimensions for video codecs. */
 export function resolveExportDimensions(
   resolutionId: ExportResolutionId,
   media: MediaAsset,
+  qualityId: ExportQualityId = 'standard',
+  format: ExportFormat = 'png',
   fallbackWidth = 1280,
   fallbackHeight = 720
 ): { width: number; height: number } {
   const preset = EXPORT_RESOLUTIONS.find((r) => r.id === resolutionId);
-  if (preset && preset.width && preset.height) {
-    return { width: preset.width, height: preset.height };
+  const baseW =
+    preset && preset.width && preset.height
+      ? preset.width
+      : media.width && media.width > 0
+        ? media.width
+        : fallbackWidth;
+  const baseH =
+    preset && preset.width && preset.height
+      ? preset.height
+      : media.height && media.height > 0
+        ? media.height
+        : fallbackHeight;
+
+  const longEdge = Math.max(baseW, baseH, 1);
+  let targetScale = 1;
+  if (qualityId === 'high-2k') {
+    targetScale = Math.max(1, 2560 / longEdge);
+  } else if (qualityId === 'ultra-4k') {
+    targetScale = Math.max(1, 3840 / longEdge);
+  } else if (qualityId === 'max-5k') {
+    targetScale = Math.max(1, (format === 'png' ? 5120 : 3840) / longEdge);
   }
-  const rawW = media.width && media.width > 0 ? media.width : fallbackWidth;
-  const rawH = media.height && media.height > 0 ? media.height : fallbackHeight;
-  return { width: makeEven(rawW), height: makeEven(rawH) };
+
+  let w = baseW * targetScale;
+  let h = baseH * targetScale;
+
+  // Keep video inside H.264 Level 5.1/5.2 & VP9 Level 5.1 area limits; allow up to 16 MP for PNG
+  const maxEdge = format === 'png' ? 5120 : 3840;
+  const maxPixels = format === 'png' ? 16_777_216 : 8_847_360;
+
+  const curLong = Math.max(w, h);
+  if (curLong > maxEdge) {
+    const k = maxEdge / curLong;
+    w *= k;
+    h *= k;
+  }
+
+  const area = w * h;
+  if (area > maxPixels) {
+    const k = Math.sqrt(maxPixels / area);
+    w *= k;
+    h *= k;
+  }
+
+  return { width: makeEven(w), height: makeEven(h) };
 }
 
-function buildOutputFilename(media: MediaAsset, ext: string): string {
+/** Recommend an appropriate video bitrate (Mbps) based on output pixel area and FPS. */
+export function getRecommendedBitrateMbps(
+  width: number,
+  height: number,
+  fps: number
+): number {
+  const pixels = width * height;
+  const highFps = fps >= 50;
+  if (pixels <= 1_200_000) return highFps ? 12 : 8;
+  if (pixels <= 2_500_000) return highFps ? 18 : 12;
+  if (pixels <= 5_500_000) return highFps ? 28 : 20;
+  return highFps ? 38 : 30;
+}
+
+function computeExportAtlasFontSize(width: number, cols: number): number {
+  const cellPx = width / Math.max(cols, 8);
+  return Math.min(144, Math.max(64, Math.ceil(cellPx * 2.5)));
+}
+
+function buildOutputFilename(
+  media: MediaAsset,
+  ext: string,
+  width: number,
+  height: number
+): string {
   const rawBase = media.name.replace(/\.[^/.]+$/, '').trim() || 'ascii-studio';
   const safeBase =
     rawBase
       .toLowerCase()
       .replace(/[^a-z0-9-_]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'ascii-studio';
-  return `${safeBase}-ascii.${ext}`;
+  return `${safeBase}-ascii-${width}x${height}.${ext}`;
 }
 
 function checkAborted(signal?: AbortSignal): void {
@@ -247,18 +314,45 @@ async function findSupportedVideoConfig(
     return null;
   }
 
+  const isHighRes = width * height > 2_073_600;
   const candidates =
     format === 'mp4'
-      ? [
-          'avc1.64002a',
-          'avc1.640028',
-          'avc1.4d002a',
-          'avc1.4d0028',
-          'avc1.42002a',
-          'avc1.420028',
-          'avc1.42001f',
-        ]
-      : ['vp09.00.10.08', 'vp8'];
+      ? isHighRes
+        ? [
+            'avc1.640034',
+            'avc1.640033',
+            'avc1.640032',
+            'avc1.4d0034',
+            'avc1.4d0033',
+            'avc1.64002a',
+            'avc1.640028',
+            'avc1.4d002a',
+            'avc1.42002a',
+          ]
+        : [
+            'avc1.64002a',
+            'avc1.640028',
+            'avc1.640033',
+            'avc1.4d002a',
+            'avc1.4d0028',
+            'avc1.42002a',
+            'avc1.420028',
+            'avc1.42001f',
+          ]
+      : isHighRes
+        ? [
+            'vp09.00.51.08',
+            'vp09.00.50.08',
+            'vp09.00.41.08',
+            'vp09.00.10.08',
+            'vp8',
+          ]
+        : [
+            'vp09.00.41.08',
+            'vp09.00.31.08',
+            'vp09.00.10.08',
+            'vp8',
+          ];
 
   for (const codec of candidates) {
     const config: VideoEncoderConfig = {
@@ -443,7 +537,12 @@ async function exportPngInternal({
   signal,
 }: ExportJobInput): Promise<ExportResult> {
   checkAborted(signal);
-  const { width, height } = resolveExportDimensions(options.resolutionId, media);
+  const { width, height } = resolveExportDimensions(
+    options.resolutionId,
+    media,
+    options.qualityId,
+    'png'
+  );
 
   onProgress?.({
     phase: 'rendering',
@@ -459,7 +558,9 @@ async function exportPngInternal({
   canvas.width = width;
   canvas.height = height;
 
-  const engine = new WebGLAsciiEngine(canvas, recipe);
+  const engine = new WebGLAsciiEngine(canvas, recipe, {
+    fontSize: computeExportAtlasFontSize(width, recipe.cols),
+  });
   let sourceVideo: HTMLVideoElement | null = null;
 
   try {
@@ -511,7 +612,7 @@ async function exportPngInternal({
 
     return {
       blob,
-      filename: buildOutputFilename(media, 'png'),
+      filename: buildOutputFilename(media, 'png', width, height),
       width,
       height,
       mimeType: 'image/png',
@@ -556,7 +657,9 @@ async function exportWithFFmpegFallback(
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const engine = new WebGLAsciiEngine(canvas, recipe);
+  const engine = new WebGLAsciiEngine(canvas, recipe, {
+    fontSize: computeExportAtlasFontSize(width, recipe.cols),
+  });
 
   let prepared: PreparedExportSource = { sourceVideo: null, loadedImg: null };
   const writtenFiles: string[] = [];
@@ -679,7 +782,7 @@ async function exportWithFFmpegFallback(
 
     return {
       blob: new Blob([bytes], { type: mimeType }),
-      filename: buildOutputFilename(media, format),
+      filename: buildOutputFilename(media, format, width, height),
       width,
       height,
       mimeType,
@@ -713,7 +816,12 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
   }
 
   const format = options.format;
-  const { width, height } = resolveExportDimensions(options.resolutionId, media);
+  const { width, height } = resolveExportDimensions(
+    options.resolutionId,
+    media,
+    options.qualityId,
+    format
+  );
   const fps = Math.max(1, Math.round(options.fps));
   const bitrateBps = Math.round(options.bitrateMbps * 1_000_000);
 
@@ -774,7 +882,9 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const engine = new WebGLAsciiEngine(canvas, recipe);
+  const engine = new WebGLAsciiEngine(canvas, recipe, {
+    fontSize: computeExportAtlasFontSize(width, recipe.cols),
+  });
 
   let encoderError: Error | null = null;
   let videoEncoder: VideoEncoder | null = null;
@@ -982,7 +1092,7 @@ export async function exportAsciiMedia(input: ExportJobInput): Promise<ExportRes
 
     return {
       blob: new Blob([new Uint8Array(finalBytes)], { type: mimeType }),
-      filename: buildOutputFilename(media, format),
+      filename: buildOutputFilename(media, format, width, height),
       width,
       height,
       mimeType,

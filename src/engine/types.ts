@@ -126,6 +126,8 @@ export interface EngineMetrics {
 
 export type ExportFormat = 'png' | 'mp4' | 'webm';
 
+export type ExportQualityId = 'standard' | 'high-2k' | 'ultra-4k' | 'max-5k';
+
 export type ExportResolutionId =
   | 'original'
   | 'reels-9-16'
@@ -142,6 +144,7 @@ export interface ExportResolutionPreset {
 
 export interface ExportOptions {
   format: ExportFormat;
+  qualityId: ExportQualityId;
   resolutionId: ExportResolutionId;
   fps: number;
   bitrateMbps: number;

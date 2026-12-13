@@ -29,18 +29,27 @@ export class FontAtlasGenerator {
   }
 
   public generate(options: FontAtlasOptions): FontAtlasData {
-    const fontSize = options.fontSize ?? 48;
+    const requestedFontSize = Math.max(16, options.fontSize ?? 48);
     const cellAspect = options.cellAspect ?? 'square';
     const rampChars = Array.from(options.charset.length > 0 ? options.charset : ' .:-=+*#%@');
+
+    const allGlyphs = [...rampChars, ...SOBEL_EDGE_GLYPHS];
+    const totalGlyphs = allGlyphs.length;
+    const rampCount = rampChars.length;
+
+    const atlasCols = Math.ceil(Math.sqrt(totalGlyphs));
+    const atlasRows = Math.ceil(totalGlyphs / atlasCols);
+    const maxTexParam = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) as number | null;
+    const safeMaxTexture = Math.min(maxTexParam && maxTexParam > 0 ? maxTexParam : 4096, 4096);
+    const maxAxisCells = Math.max(atlasCols, atlasRows, 1);
+    const maxSafeFontSize = Math.max(16, Math.floor(safeMaxTexture / (maxAxisCells * 1.6)));
+    const fontSize = Math.min(requestedFontSize, maxSafeFontSize);
+
     const cacheKey = `${rampChars.join('')}|${options.fontFamily}|${options.fontWeight}|${fontSize}|${cellAspect}`;
 
     if (this.cachedData && this.cachedKey === cacheKey) {
       return this.cachedData;
     }
-
-    const allGlyphs = [...rampChars, ...SOBEL_EDGE_GLYPHS];
-    const totalGlyphs = allGlyphs.length;
-    const rampCount = rampChars.length;
 
     const fontSpec = `${options.fontWeight} ${fontSize}px ${options.fontFamily}`;
     this.ctx.font = fontSpec;
@@ -53,6 +62,7 @@ export class FontAtlasGenerator {
       }
     }
 
+    const padScale = fontSize / 48;
     let innerWidth: number;
     let innerHeight: number;
     let padX: number;
@@ -62,25 +72,23 @@ export class FontAtlasGenerator {
       const innerSize = Math.max(Math.ceil(maxAdvance), Math.ceil(fontSize * 0.92));
       innerWidth = innerSize;
       innerHeight = innerSize;
-      padX = 8;
-      padY = 8;
+      padX = Math.max(6, Math.round(8 * padScale));
+      padY = Math.max(6, Math.round(8 * padScale));
     } else if (cellAspect === 'compact') {
       innerWidth = Math.max(8, Math.ceil(maxAdvance));
       innerHeight = Math.max(12, Math.ceil(fontSize * 1.08));
-      padX = 6;
-      padY = 6;
+      padX = Math.max(4, Math.round(6 * padScale));
+      padY = Math.max(4, Math.round(6 * padScale));
     } else {
       innerWidth = Math.max(8, Math.ceil(maxAdvance));
       innerHeight = Math.max(12, Math.ceil(fontSize * 1.24));
-      padX = 6;
-      padY = 6;
+      padX = Math.max(4, Math.round(6 * padScale));
+      padY = Math.max(4, Math.round(6 * padScale));
     }
 
     const cellWidth = innerWidth + padX * 2;
     const cellHeight = innerHeight + padY * 2;
 
-    const atlasCols = Math.ceil(Math.sqrt(totalGlyphs));
-    const atlasRows = Math.ceil(totalGlyphs / atlasCols);
     const atlasWidth = atlasCols * cellWidth;
     const atlasHeight = atlasRows * cellHeight;
 
